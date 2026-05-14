@@ -3,32 +3,178 @@
 Operational memory for Elixir and OTP systems.
 
 Animus reconstructs what distributed systems experienced. It combines runtime
-events, telemetry, trace context, and process lifecycle signals into causal
+memories, telemetry, trace context, and process lifecycle signals into causal
 timelines that help engineers understand what happened, why it happened, and
 which actor or dependency propagated failure.
 
 Animus is not another logging platform, metrics dashboard, or generic APM clone.
 It is OTP-native forensic tooling for production incident reconstruction.
 
-## V1 Goal
+## Why It Exists
 
-Build the smallest useful operational memory system for Elixir/OTP teams.
+Production incidents rarely live in one signal. A failed request may involve a
+Phoenix controller, a worker process, an external timeout, retry amplification,
+mailbox pressure, and a supervisor restart. Logs, metrics, and traces show
+pieces. Animus preserves the operational memory that connects them.
 
-The first proof is concrete: a real production incident should be solved
+The first V1 proof is concrete: a real production incident should be solved
 materially faster with Animus than with disconnected logs, metrics, and traces.
+
+## Example: Payment Failure
+
+```elixir
+Animus.trace("payment_flow", [trace_id: request_id], fn ->
+  {:ok, _} = Animus.record(:http_request_started, %{method: "POST", path: "/payments"})
+
+  context = Animus.current_context()
+  {:ok, worker} = PaymentWorker.start(animus_context: context, payment: payment)
+  {:ok, _watch_ref} = Animus.watch(worker)
+
+  Payments.charge(payment)
+end)
+```
+
+Inside a worker, restore the captured context before recording domain memories:
+
+```elixir
+Animus.with_context(animus_context, fn ->
+  {:ok, _} = Animus.record(:payment_worker_started, %{amount: 42})
+
+  :telemetry.execute(
+    [:my_app, :stripe, :timeout],
+    %{duration: 3_000},
+    %{service: "stripe", operation: "charge"}
+  )
+
+  {:ok, _} =
+    Animus.record(:stripe_timeout, %{service: "stripe", operation: "charge"},
+      severity: :error
+    )
+end)
+```
+
+After the incident:
+
+```elixir
+{:ok, explanation} = Animus.explain(request_id)
+
+explanation.narrative
+# [
+#   "Trace payment_flow started",
+#   "Http request started",
+#   "Process watch started",
+#   "Payment worker started",
+#   "Telemetry memory",
+#   "Stripe timeout",
+#   "Request failed",
+#   "Trace payment_flow finished",
+#   "Process exited"
+# ]
+
+Enum.map(explanation.suspected_causes, & &1.memory_type)
+# [:stripe_timeout, :request_failed, :process_exited]
+```
+
+The executable version of this scenario lives in
+[`examples/payment_incident`](examples/payment_incident).
+
+## Public API
+
+Record domain memories:
+
+```elixir
+Animus.record(:checkout_failed, %{cart_id: cart.id, reason: "payment_timeout"},
+  severity: :error
+)
+```
+
+Run a causal trace:
+
+```elixir
+Animus.trace("checkout", fn ->
+  Checkout.submit(cart)
+end)
+```
+
+Attach telemetry:
+
+```elixir
+Animus.attach_telemetry(
+  :animus_http_memories,
+  [[:phoenix, :endpoint, :stop], [:oban, :job, :exception]]
+)
+```
+
+Watch process lifecycle transitions:
+
+```elixir
+{:ok, watch_ref} = Animus.watch(MyApp.PaymentWorker)
+:ok = Animus.unwatch(watch_ref)
+```
+
+Pause and resume capture during an investigation:
+
+```elixir
+Animus.disable()
+Animus.enable()
+Animus.enabled?()
+```
+
+Query operational memory:
+
+```elixir
+Animus.timeline(trace_id)
+Animus.causal_tree(trace_id)
+Animus.explain(trace_id)
+```
+
+Time-travel by incident window:
+
+```elixir
+Animus.memories_on(~D[2026-05-14])
+
+Animus.memories_between(
+  ~U[2026-05-14 13:00:00Z],
+  ~U[2026-05-14 14:00:00Z]
+)
+```
+
+## Installation
+
+Install the host-app migration:
+
+```sh
+mix animus.install
+mix ecto.migrate
+```
+
+Animus stores memories in `animus_memories`, not a generic `memories` table.
+
+Retention defaults to 30 days and is configurable:
+
+```elixir
+config :animus,
+  enabled: true,
+  retention_days: 30,
+  retention_interval_ms: :timer.hours(1)
+```
+
+Use `enabled: false` if you want instrumentation installed but capture paused
+until an investigation starts.
 
 ## V1 Scope
 
 Included:
 
-- Event ingestion
+- Memory ingestion
 - Telemetry integration
 - Trace context propagation
 - Process lifecycle monitoring
 - Timeline reconstruction
 - Basic causal explanations
-- Lightweight UI/API
-- Postgres persistence
+- Lightweight API
+- Postgres persistence boundary
+- Configurable retention
 
 Excluded:
 
@@ -45,5 +191,6 @@ See [V1 scope](docs/v1-scope.md) for the initial product and technical boundary.
 ## Development
 
 ```sh
-mix test
+mix precommit
+mix examples.smoke
 ```

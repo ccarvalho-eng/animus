@@ -35,7 +35,16 @@ defmodule Animus.MixProject do
 
   defp aliases do
     [
-      precommit: ["format --check-formatted", "compile --warnings-as-errors", "test"]
+      "examples.smoke": [
+        "cmd --cd examples/payment_incident mix format --check-formatted",
+        "cmd --cd examples/payment_incident mix smoke"
+      ],
+      precommit: [
+        "format --check-formatted",
+        "compile --warnings-as-errors",
+        "test",
+        "examples.smoke"
+      ]
     ]
   end
 end

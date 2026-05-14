@@ -24,3 +24,7 @@ animus-*.tar
 
 # Temporary files, for example, from tests.
 /tmp/
+
+# Example applications keep their own locks but not downloaded deps or builds.
+/examples/*/_build/
+/examples/*/deps/
