@@ -78,6 +78,43 @@ defmodule Animus.TelemetryTest do
     assert [%{trace_id: "enabled-telemetry-trace"}] = Animus.memories("enabled-telemetry-trace")
   end
 
+  test "emits telemetry when capture is disabled" do
+    attach_animus_events([[:animus, :memory, :dropped]])
+
+    Animus.disable()
+
+    on_exit(fn ->
+      Animus.enable()
+    end)
+
+    assert {:ok, nil} = Animus.record(:payment_started, %{amount: 42}, source: :domain)
+
+    assert_receive {:animus_event, [:animus, :memory, :dropped], %{count: 1},
+                    %{reason: :disabled, memory_type: :payment_started, source: :domain}}
+  end
+
+  test "emits telemetry when the memory sink fails" do
+    attach_animus_events([[:animus, :memory, :sink_failed]])
+
+    previous_repo = Application.get_env(:animus, :repo)
+    Application.put_env(:animus, :repo, Animus.TelemetryTest.FailingRepo)
+
+    on_exit(fn ->
+      restore_env(:repo, previous_repo)
+    end)
+
+    assert {:error, {:memory_sink_failed, :down}} =
+             Animus.record(:payment_started, %{amount: 42}, trace_id: "sink-failed-trace")
+
+    assert_receive {:animus_event, [:animus, :memory, :sink_failed], %{count: 1},
+                    %{
+                      memory_type: :payment_started,
+                      source: :domain,
+                      trace_id: "sink-failed-trace",
+                      reason: :down
+                    }}
+  end
+
   test "records semantic memories from phoenix telemetry adapters" do
     assert :ok = Animus.attach_adapters([:phoenix])
 
@@ -104,6 +141,8 @@ defmodule Animus.TelemetryTest do
   end
 
   test "samples automatic adapter memories" do
+    attach_animus_events([[:animus, :adapter, :sampled_out]])
+
     assert :ok = Animus.attach_adapters(phoenix: [sample_rate: 0.0])
 
     on_exit(fn ->
@@ -117,6 +156,13 @@ defmodule Animus.TelemetryTest do
     )
 
     assert [] = Animus.memories("sampled-trace")
+
+    assert_receive {:animus_event, [:animus, :adapter, :sampled_out], %{count: 1},
+                    %{
+                      adapter: :phoenix,
+                      event_name: "phoenix.endpoint.start",
+                      memory_type: :http_request_started
+                    }}
   end
 
   test "rejects invalid adapter capture options" do
@@ -174,6 +220,11 @@ defmodule Animus.TelemetryTest do
   end
 
   test "redacts default and nested adapter payload secrets" do
+    attach_animus_events([
+      [:animus, :adapter, :payload_redacted],
+      [:animus, :adapter, :payload_truncated]
+    ])
+
     assert :ok = Animus.attach_adapters(phoenix: [redact_keys: [:card_number], max_value_size: 8])
 
     on_exit(fn ->
@@ -214,6 +265,21 @@ defmodule Animus.TelemetryTest do
                }
              }
            ] = Animus.memories("nested-redacted-trace")
+
+    assert_receive {:animus_event, [:animus, :adapter, :payload_redacted], %{count: 4},
+                    %{
+                      adapter: :phoenix,
+                      event_name: "phoenix.endpoint.start",
+                      memory_type: :http_request_started,
+                      keys: [:authorization, :card_number, :password, :token]
+                    }}
+
+    assert_receive {:animus_event, [:animus, :adapter, :payload_truncated], %{count: 2},
+                    %{
+                      adapter: :phoenix,
+                      event_name: "phoenix.endpoint.start",
+                      memory_type: :http_request_started
+                    }}
   end
 
   test "drops oversized adapter payload values" do
@@ -287,9 +353,34 @@ defmodule Animus.TelemetryTest do
   defp restore_env(key, nil), do: Application.delete_env(:animus, key)
   defp restore_env(key, value), do: Application.put_env(:animus, key, value)
 
+  defp attach_animus_events(events) do
+    test = self()
+    handler_id = {:animus_internal_telemetry_test, self(), System.unique_integer([:positive])}
+
+    :ok =
+      :telemetry.attach_many(
+        handler_id,
+        events,
+        &__MODULE__.handle_animus_event/4,
+        test
+      )
+
+    on_exit(fn ->
+      :telemetry.detach(handler_id)
+    end)
+  end
+
   defmodule Repo do
     def config do
       [telemetry_prefix: [:animus, :test_repo]]
     end
+  end
+
+  defmodule FailingRepo do
+    def insert(_changeset, _opts), do: {:error, :down}
+  end
+
+  def handle_animus_event(event_name, measurements, metadata, test) do
+    send(test, {:animus_event, event_name, measurements, metadata})
   end
 end

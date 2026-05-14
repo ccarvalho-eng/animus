@@ -193,21 +193,46 @@ defmodule Animus.Adapters do
   def handle_event(event_name, measurements, metadata, config) do
     adapter = Keyword.fetch!(config, :adapter)
     opts = Keyword.fetch!(config, :opts)
+    memory_type = memory_type(adapter, event_name)
+    event_label = Enum.join(event_name, ".")
+    trace_id = Map.get(metadata, :trace_id)
+    severity = severity(adapter, event_name, metadata)
 
     if sampled?(opts[:sample_rate]) do
+      {measurements, measurement_stats} = normalize_map(measurements, opts)
+      {metadata, metadata_stats} = normalize_map(metadata, opts)
+      stats = merge_stats(measurement_stats, metadata_stats)
+
       _result =
         Animus.record(
-          memory_type(adapter, event_name),
+          memory_type,
           %{
             adapter: adapter,
-            event_name: Enum.join(event_name, "."),
-            measurements: normalize_map(measurements, opts),
-            metadata: normalize_map(metadata, opts)
+            event_name: event_label,
+            measurements: measurements,
+            metadata: metadata
           },
-          trace_id: Map.get(metadata, :trace_id),
+          trace_id: trace_id,
           source: :telemetry,
-          severity: severity(adapter, event_name, metadata)
+          severity: severity
         )
+
+      Animus.Telemetry.emit_adapter_payload_redacted(
+        adapter,
+        event_label,
+        memory_type,
+        stats.redacted_count,
+        MapSet.to_list(stats.redacted_keys)
+      )
+
+      Animus.Telemetry.emit_adapter_payload_truncated(
+        adapter,
+        event_label,
+        memory_type,
+        stats.truncated_count
+      )
+    else
+      Animus.Telemetry.emit_adapter_sampled_out(adapter, event_label, memory_type)
     end
 
     :ok
@@ -234,7 +259,10 @@ defmodule Animus.Adapters do
     end
   end
 
-  defp exception_event?(event_name), do: List.last(event_name) == :exception
+  defp exception_event?(event_name) when is_list(event_name),
+    do: List.last(event_name) == :exception
+
+  defp exception_event?(event_name), do: String.ends_with?(event_name, ".exception")
 
   defp error_result?(%{result: {:error, _reason}}), do: true
   defp error_result?(_metadata), do: false
@@ -276,66 +304,102 @@ defmodule Animus.Adapters do
     :rand.uniform() <= sample_rate
   end
 
-  defp normalize_map(map, opts) do
-    Map.new(map, fn {key, value} -> {key, normalize_value(key, value, opts)} end)
+  defp empty_stats do
+    %{redacted_count: 0, redacted_keys: MapSet.new(), truncated_count: 0}
   end
 
-  defp normalize_value(key, value, opts) do
+  defp normalize_map(map, opts) do
+    Enum.reduce(map, {%{}, empty_stats()}, fn {key, value}, {normalized, stats} ->
+      {value, stats} = normalize_value(key, value, opts, stats)
+
+      {Map.put(normalized, key, value), stats}
+    end)
+  end
+
+  defp normalize_value(key, value, opts, stats) do
     if redacted_key?(key, opts[:redact_keys]) do
-      "[REDACTED]"
+      {"[REDACTED]", record_redaction(stats, key)}
     else
-      normalize_value(value, opts)
+      normalize_value(value, opts, stats)
     end
   end
 
-  defp normalize_value(value, opts) when is_binary(value),
-    do: bound_value(value, opts[:max_value_size])
+  defp normalize_value(value, opts, stats) when is_binary(value),
+    do: bound_value(value, opts[:max_value_size], stats)
 
-  defp normalize_value(value, _opts) when is_number(value), do: value
-  defp normalize_value(value, _opts) when is_boolean(value), do: value
-  defp normalize_value(nil, _opts), do: nil
+  defp normalize_value(value, _opts, stats) when is_number(value), do: {value, stats}
+  defp normalize_value(value, _opts, stats) when is_boolean(value), do: {value, stats}
+  defp normalize_value(nil, _opts, stats), do: {nil, stats}
 
-  defp normalize_value(value, opts) when is_atom(value) do
+  defp normalize_value(value, opts, stats) when is_atom(value) do
     value
     |> inspect()
-    |> bound_value(opts[:max_value_size])
+    |> bound_value(opts[:max_value_size], stats)
   end
 
-  defp normalize_value(value, opts) when is_map(value) do
+  defp normalize_value(value, opts, stats) when is_map(value) do
     if is_struct(value) do
       value
       |> inspect()
-      |> bound_value(opts[:max_value_size])
+      |> bound_value(opts[:max_value_size], stats)
     else
-      normalize_map(value, opts)
+      {value, nested_stats} = normalize_map(value, opts)
+      {value, merge_stats(stats, nested_stats)}
     end
   end
 
-  defp normalize_value(value, opts) when is_list(value) do
+  defp normalize_value(value, opts, stats) when is_list(value) do
     if Keyword.keyword?(value) do
-      value
-      |> Map.new()
-      |> normalize_map(opts)
+      {value, nested_stats} =
+        value
+        |> Map.new()
+        |> normalize_map(opts)
+
+      {value, merge_stats(stats, nested_stats)}
     else
-      Enum.map(value, &normalize_value(&1, opts))
+      Enum.reduce(value, {[], stats}, fn item, {items, stats} ->
+        {item, stats} = normalize_value(item, opts, stats)
+        {[item | items], stats}
+      end)
+      |> then(fn {items, stats} -> {Enum.reverse(items), stats} end)
     end
   end
 
-  defp normalize_value(value, opts) do
+  defp normalize_value(value, opts, stats) do
     value
     |> inspect()
-    |> bound_value(opts[:max_value_size])
+    |> bound_value(opts[:max_value_size], stats)
   end
 
-  defp bound_value(value, max_value_size) when is_binary(value) do
+  defp bound_value(value, max_value_size, stats) when is_binary(value) do
     if byte_size(value) > max_value_size do
-      "[TRUNCATED]"
+      {"[TRUNCATED]", record_truncation(stats)}
     else
-      value
+      {value, stats}
     end
   end
 
-  defp bound_value(value, _max_value_size), do: value
+  defp bound_value(value, _max_value_size, stats), do: {value, stats}
+
+  defp record_redaction(stats, key) do
+    %{
+      stats
+      | redacted_count: stats.redacted_count + 1,
+        redacted_keys: MapSet.put(stats.redacted_keys, key)
+    }
+  end
+
+  defp record_truncation(stats) do
+    %{stats | truncated_count: stats.truncated_count + 1}
+  end
+
+  defp merge_stats(left, right) do
+    %{
+      redacted_count: left.redacted_count + right.redacted_count,
+      redacted_keys: MapSet.union(left.redacted_keys, right.redacted_keys),
+      truncated_count: left.truncated_count + right.truncated_count
+    }
+  end
 
   defp redacted_key?(key, redact_keys) do
     key_name = to_string(key)

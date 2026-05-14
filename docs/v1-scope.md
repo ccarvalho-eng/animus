@@ -97,6 +97,23 @@ sink is temporarily unavailable, Animus still runs the wrapped application code,
 keeps watchers alive, and preserves the original application exception when one
 is raised.
 
+Animus emits operator telemetry when capture degrades or mutates payloads before
+storage:
+
+```elixir
+[
+  [:animus, :memory, :dropped],
+  [:animus, :memory, :sink_failed],
+  [:animus, :adapter, :sampled_out],
+  [:animus, :adapter, :payload_redacted],
+  [:animus, :adapter, :payload_truncated]
+]
+```
+
+These events carry counts and safe metadata such as `:memory_type`, `:source`,
+`:adapter`, `:event_name`, `:reason`, and redacted key names. They never include
+memory payload values.
+
 Context can cross process boundaries:
 
 ```elixir

@@ -41,6 +41,11 @@ defmodule Animus do
       |> Memory.new()
       |> insert_memory(advance_context?: context != nil)
     else
+      Telemetry.emit_memory_dropped(:disabled,
+        memory_type: memory_type,
+        source: Keyword.get(opts, :source, :domain)
+      )
+
       {:ok, nil}
     end
   end
@@ -341,6 +346,8 @@ defmodule Animus do
         {:ok, memory}
 
       {:error, reason} ->
+        Telemetry.emit_memory_sink_failed(memory, reason)
+
         {:error, {:memory_sink_failed, reason}}
     end
   end

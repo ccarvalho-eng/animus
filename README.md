@@ -276,6 +276,25 @@ connection pool.
 Use `enabled: false` if you want instrumentation installed but capture paused
 until an investigation starts.
 
+## Operator Telemetry
+
+Animus emits its own telemetry when capture degrades or changes payloads before
+storage. Attach these events if you want alerts or counters for Animus itself:
+
+```elixir
+[
+  [:animus, :memory, :dropped],
+  [:animus, :memory, :sink_failed],
+  [:animus, :adapter, :sampled_out],
+  [:animus, :adapter, :payload_redacted],
+  [:animus, :adapter, :payload_truncated]
+]
+```
+
+These events include counts and safe metadata such as `:memory_type`, `:source`,
+`:adapter`, `:event_name`, `:reason`, and redacted key names. They do not include
+memory payload values.
+
 ## Safety Defaults
 
 Animus is designed for incident reconstruction, not unbounded tracing.
@@ -286,6 +305,7 @@ Animus is designed for incident reconstruction, not unbounded tracing.
 - Captures common framework telemetry through explicit adapters.
 - Lets adapters sample, redact sensitive keys, and truncate oversized values.
 - Keeps trace and watcher capture best-effort so sink failures do not block app code.
+- Emits operator telemetry when capture is dropped, sampled, redacted, truncated, or sink writes fail.
 - Watches only the processes and mailboxes you choose.
 - Does not globally trace BEAM messages.
 - Does not use AI to invent causes.
