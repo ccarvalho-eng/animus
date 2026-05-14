@@ -92,6 +92,12 @@ Process lifecycle tracking records meaningful transitions only: spawn, exit,
 restart, mailbox pressure, and abnormal behavior. V1 should avoid global process
 tracing.
 
+Mailbox pressure capture is targeted per process or registered name:
+
+```elixir
+Animus.watch_mailbox(worker, threshold: 500, interval_ms: 1_000)
+```
+
 Runtime capture can be paused without removing instrumentation:
 
 ```elixir

@@ -190,6 +190,41 @@ defmodule Animus do
   end
 
   @doc """
+  Watches a process mailbox and records a warning when queued messages cross a threshold.
+  """
+  @spec watch_mailbox(pid() | atom(), keyword()) ::
+          {:ok, reference()}
+          | {:ok, nil}
+          | {:error, :process_not_found}
+          | {:error, {:invalid_option, :threshold | :interval_ms}}
+  def watch_mailbox(target, opts \\ []) do
+    if enabled?() do
+      with {:ok, threshold} <- positive_integer_option(opts, :threshold, 1_000),
+           {:ok, interval_ms} <- positive_integer_option(opts, :interval_ms, 1_000) do
+        context = Context.current()
+
+        trace_id =
+          Keyword.get(opts, :trace_id) ||
+            context_trace_id(context) ||
+            Context.generate_id()
+
+        parent_id = Keyword.get(opts, :parent_id) || context_parent_id(context)
+
+        Watcher.watch_mailbox(
+          target,
+          opts
+          |> Keyword.put(:trace_id, trace_id)
+          |> Keyword.put(:parent_id, parent_id)
+          |> Keyword.put(:threshold, threshold)
+          |> Keyword.put(:interval_ms, interval_ms)
+        )
+      end
+    else
+      {:ok, nil}
+    end
+  end
+
+  @doc """
   Stops watching a process.
   """
   @spec unwatch(reference()) :: :ok | {:error, :watch_not_found}
@@ -273,4 +308,14 @@ defmodule Animus do
 
   defp context_parent_id(nil), do: nil
   defp context_parent_id(%{parent_id: parent_id}), do: parent_id
+
+  defp positive_integer_option(opts, key, default) do
+    value = Keyword.get(opts, key, default)
+
+    if is_integer(value) and value > 0 do
+      {:ok, value}
+    else
+      {:error, {:invalid_option, key}}
+    end
+  end
 end

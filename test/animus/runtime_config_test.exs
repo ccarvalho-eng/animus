@@ -57,6 +57,23 @@ defmodule Animus.RuntimeConfigTest do
     assert [] = Animus.memories_by_type(:process_exited)
   end
 
+  test "pauses mailbox watchers while disabled" do
+    assert :ok = Animus.disable()
+
+    pid =
+      spawn(fn ->
+        receive do
+          :release -> :ok
+        end
+      end)
+
+    assert {:ok, nil} = Animus.watch_mailbox(pid, threshold: 1, interval_ms: 10)
+    send(pid, :message)
+    send(pid, :release)
+
+    assert [] = Animus.memories_by_type(:mailbox_warning)
+  end
+
   test "can resume recording after being disabled" do
     assert :ok = Animus.disable()
     assert {:ok, nil} = Animus.record(:paused_memory)

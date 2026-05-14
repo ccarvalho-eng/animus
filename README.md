@@ -115,6 +115,13 @@ Watch process lifecycle transitions:
 :ok = Animus.unwatch(watch_ref)
 ```
 
+Watch targeted mailbox pressure during an investigation:
+
+```elixir
+{:ok, watch_ref} = Animus.watch_mailbox(worker, threshold: 500, interval_ms: 1_000)
+:ok = Animus.unwatch(watch_ref)
+```
+
 Pause and resume capture during an investigation:
 
 ```elixir

@@ -123,6 +123,16 @@ defmodule Animus.QueryTest do
     assert {:error, :crash_not_found} = Animus.inspect_crash("healthy-trace")
   end
 
+  test "does not treat failed domain memories as the crash point" do
+    assert {:ok, _memory} =
+             Animus.record(:request_failed, %{},
+               trace_id: "failed-domain-trace",
+               severity: :error
+             )
+
+    assert {:error, :crash_not_found} = Animus.inspect_crash("failed-domain-trace")
+  end
+
   test "builds crash stories from persisted string memories" do
     assert :ok =
              insert_memory(%{

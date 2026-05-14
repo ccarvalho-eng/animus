@@ -68,6 +68,56 @@ defmodule Animus.WatcherTest do
     refute_memory(:process_exited, "unwatched-trace")
   end
 
+  test "records mailbox pressure for a watched process" do
+    pid = mailbox_process()
+
+    assert {:ok, _watch_ref} =
+             Animus.watch_mailbox(pid, trace_id: "mailbox-trace", threshold: 2, interval_ms: 10)
+
+    send(pid, :one)
+    send(pid, :two)
+    send(pid, :three)
+
+    assert_memory(:mailbox_warning, fn memory ->
+      memory.trace_id == "mailbox-trace" and
+        memory.severity == :warning and
+        memory.data.pid == inspect(pid) and
+        memory.data.message_queue_len >= 2
+    end)
+
+    send(pid, :release)
+  end
+
+  test "unwatch stops mailbox pressure recording" do
+    pid = mailbox_process()
+
+    assert {:ok, watch_ref} =
+             Animus.watch_mailbox(pid,
+               trace_id: "quiet-mailbox-trace",
+               threshold: 1,
+               interval_ms: 10
+             )
+
+    assert :ok = Animus.unwatch(watch_ref)
+    send(pid, :one)
+    send(pid, :two)
+
+    refute_memory(:mailbox_warning, "quiet-mailbox-trace")
+    send(pid, :release)
+  end
+
+  test "rejects invalid mailbox watcher options" do
+    pid = mailbox_process()
+
+    assert {:error, {:invalid_option, :threshold}} =
+             Animus.watch_mailbox(pid, threshold: 0, interval_ms: 10)
+
+    assert {:error, {:invalid_option, :interval_ms}} =
+             Animus.watch_mailbox(pid, threshold: 1, interval_ms: 0)
+
+    send(pid, :release)
+  end
+
   defp assert_memory(memory_type, predicate) do
     deadline = System.monotonic_time(:millisecond) + 1_000
     assert_memory_until(memory_type, predicate, deadline)
@@ -93,5 +143,13 @@ defmodule Animus.WatcherTest do
     Process.sleep(50)
 
     refute Enum.any?(Animus.memories_by_type(memory_type), &(&1.trace_id == trace_id))
+  end
+
+  defp mailbox_process do
+    spawn(fn ->
+      receive do
+        :release -> :ok
+      end
+    end)
   end
 end

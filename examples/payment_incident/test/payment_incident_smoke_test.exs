@@ -11,6 +11,8 @@ defmodule PaymentIncidentSmokeTest do
     assert :trace_started in memory_types
     assert :http_request_started in memory_types
     assert :process_watch_started in memory_types
+    assert :mailbox_watch_started in memory_types
+    assert :mailbox_warning in memory_types
     assert :payment_worker_started in memory_types
     assert :telemetry_memory in memory_types
     assert :stripe_timeout in memory_types
@@ -18,6 +20,7 @@ defmodule PaymentIncidentSmokeTest do
     assert :trace_finished in memory_types
 
     assert "Stripe timeout" in report.explanation.narrative
+    assert "Mailbox warning" in report.explanation.narrative
     assert Enum.any?(report.explanation.suspected_causes, &(&1.memory_type == :stripe_timeout))
 
     assert report.crash_inspection.crash.memory_type == :process_exited
@@ -26,6 +29,11 @@ defmodule PaymentIncidentSmokeTest do
     assert Enum.any?(
              report.crash_inspection.preceding_memories,
              &(&1.memory_type == :stripe_timeout)
+           )
+
+    assert Enum.any?(
+             report.crash_inspection.suspected_causes,
+             &(&1.memory_type == :mailbox_warning)
            )
 
     assert Enum.any?(

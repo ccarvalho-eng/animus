@@ -126,7 +126,7 @@ defmodule Animus.Query do
   defp crash_memory?(%Memory{memory_type: memory_type}) do
     memory_type
     |> to_string()
-    |> String.contains?(["crashed", "failed", "exception"])
+    |> String.contains?(["crashed", "exception"])
   end
 
   defp trace_boundary?(%Memory{memory_type: memory_type})
