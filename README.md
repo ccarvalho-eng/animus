@@ -29,6 +29,39 @@ Use Animus when you need a forensic view of an OTP incident: the timeline, the
 actors involved, the pressure signals before failure, and the patterns that
 remain after the trace is over.
 
+## Quickstart
+
+Add Animus to your application, configure the host repo, and install the
+migration:
+
+```elixir
+def deps do
+  [
+    {:animus, "~> 0.1"}
+  ]
+end
+```
+
+```elixir
+config :animus,
+  repo: MyApp.Repo,
+  adapters: [:phoenix, :ecto, :oban],
+  retention_days: 30
+```
+
+```sh
+mix animus.install
+mix ecto.migrate
+```
+
+After an incident, query the trace:
+
+```elixir
+Animus.timeline(trace_id)
+Animus.inspect_crash(trace_id)
+Animus.bleeding_effect(trace_id)
+```
+
 ## Example: Payment Failure
 
 Install automatic adapters for the signals your app already emits:
@@ -228,6 +261,18 @@ connection pool.
 
 Use `enabled: false` if you want instrumentation installed but capture paused
 until an investigation starts.
+
+## Safety Defaults
+
+Animus is designed for incident reconstruction, not unbounded tracing.
+
+- Uses the host application repo; no separate database pool.
+- Stores memories in `animus_memories`.
+- Keeps a bounded retention window by default.
+- Captures common framework telemetry through explicit adapters.
+- Watches only the processes and mailboxes you choose.
+- Does not globally trace BEAM messages.
+- Does not use AI to invent causes.
 
 ## Current Capabilities
 

@@ -6,7 +6,13 @@ defmodule Animus.MixProject do
       app: :animus,
       version: "0.1.0",
       elixir: "~> 1.17",
+      name: "Animus",
+      description: description(),
+      source_url: "https://github.com/ccarvalho-eng/animus",
+      homepage_url: "https://github.com/ccarvalho-eng/animus",
       start_permanent: Mix.env() == :prod,
+      package: package(),
+      docs: docs(),
       aliases: aliases(),
       deps: deps()
     ]
@@ -30,9 +36,35 @@ defmodule Animus.MixProject do
   defp deps do
     [
       {:ecto_sql, "~> 3.13"},
+      {:ex_doc, "~> 0.38", only: :dev, runtime: false},
       {:jason, "~> 1.4"},
       {:postgrex, "~> 0.22.2"},
       {:telemetry, "~> 1.3"}
+    ]
+  end
+
+  defp description do
+    "Operational memory and causal incident reconstruction for Elixir/OTP systems."
+  end
+
+  defp package do
+    [
+      licenses: ["Apache-2.0"],
+      links: %{"GitHub" => "https://github.com/ccarvalho-eng/animus"},
+      maintainers: ["Cristiano Carvalho"],
+      files: ~w(lib priv .formatter.exs mix.exs README.md LICENSE docs)
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: [
+        "README.md",
+        "docs/product-space.md",
+        "docs/v1-scope.md",
+        "LICENSE"
+      ]
     ]
   end
 
