@@ -1,0 +1,144 @@
+# Animus V1 Scope
+
+## Positioning
+
+Animus sells operational memory and causal reconstruction for OTP systems. It is
+designed for experienced Elixir teams running Phoenix applications, distributed
+systems, background jobs, realtime infrastructure, and websocket-heavy systems.
+
+Ideal early adopters already use some combination of OpenTelemetry, Oban,
+Broadway, Phoenix PubSub, and distributed Erlang clusters.
+
+## Architecture
+
+```text
+Application Runtime
+        |
+        v
+Animus SDK
+        |
+        v
+Event Collector
+        |
+        v
+Event Pipeline
+        |
+        v
+Postgres Storage
+        |
+        v
+Query Engine
+        |
+        v
+UI / API
+```
+
+The SDK normalizes telemetry, tracks trace context, and records selected process
+transitions. The collector and pipeline buffer, compress, sample, and persist
+meaningful events. The query layer reconstructs timelines and causal trees.
+
+## Event Categories
+
+Runtime events:
+
+- `process_spawned`
+- `process_exited`
+- `mailbox_warning`
+- `scheduler_pressure`
+- `node_down`
+
+OTP events:
+
+- `supervisor_restart`
+- `task_failed`
+- `pool_exhausted`
+- `genserver_timeout`
+
+Domain events:
+
+- `payment_started`
+- `checkout_failed`
+- `user_authenticated`
+
+External events:
+
+- `db_query`
+- `external_timeout`
+- `http_request`
+- `redis_failure`
+
+## Core Behaviors
+
+Timeline reconstruction should answer:
+
+- What happened?
+- Why did it happen?
+- What changed beforehand?
+- What chain propagated failure?
+- Which actor destabilized the system?
+
+Context propagation links events through `trace_id`, `parent_id`, and
+`causation_id`. Without consistent context, Animus becomes event noise.
+
+Process lifecycle tracking records meaningful transitions only: spawn, exit,
+restart, mailbox pressure, and abnormal behavior. V1 should avoid global process
+tracing.
+
+Telemetry normalization should start with Phoenix, Ecto, Oban, Finch, and
+Broadway signals.
+
+Crash correlation should reconstruct recent activity and correlate upstream
+failures, retry amplification, resource pressure, and restart cascades.
+
+## Storage
+
+V1 uses Postgres only. It should remain simple, reliable, and operationally
+cheap before considering columnar storage or long-term analytics systems.
+
+Initial storage shape:
+
+```sql
+CREATE TABLE events (
+  id UUID PRIMARY KEY,
+  timestamp TIMESTAMP NOT NULL,
+  trace_id TEXT,
+  parent_id TEXT,
+  pid TEXT,
+  node TEXT,
+  source TEXT,
+  event_type TEXT,
+  severity TEXT,
+  payload JSONB
+);
+
+CREATE INDEX idx_trace_id ON events(trace_id);
+CREATE INDEX idx_timestamp ON events(timestamp);
+CREATE INDEX idx_event_type ON events(event_type);
+```
+
+## Initial API Sketch
+
+```elixir
+Animus.record(:payment_started, %{
+  user_id: user.id,
+  amount: amount
+})
+
+Animus.trace("payment_flow") do
+  Payments.process(order)
+end
+
+Animus.watch(MyApp.PaymentSupervisor)
+```
+
+## Technical Risks
+
+Event explosion is the largest V1 risk. Record meaningful transitions only.
+Sampling, aggregation, and adaptive tracing can follow after the first useful
+incident workflow is proven.
+
+Tracing overhead must stay bounded. Prefer telemetry-first instrumentation and
+selective watchers instead of global tracing.
+
+Context loss destroys the core value. Trace propagation, parent linkage, and
+event continuity are first-class design constraints.
