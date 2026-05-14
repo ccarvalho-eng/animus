@@ -12,7 +12,7 @@ defmodule Mix.Tasks.Animus.Install do
   """
 
   @shortdoc "Installs Animus migrations into the host application"
-  @schema_migration_name "create_animus_events.exs"
+  @schema_migration_name "create_animus_memories.exs"
 
   use Mix.Task
 

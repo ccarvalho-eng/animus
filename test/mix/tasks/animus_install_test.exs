@@ -28,22 +28,22 @@ defmodule Mix.Tasks.Animus.InstallTest do
     installed_migrations = File.ls!(Path.join(tmp_dir, "priv/repo/migrations"))
 
     assert [migration] = installed_migrations
-    assert String.ends_with?(migration, "create_animus_events.exs")
+    assert String.ends_with?(migration, "create_animus_memories.exs")
     assert output =~ "creating"
 
     migration_body = File.read!(Path.join([tmp_dir, "priv/repo/migrations", migration]))
 
-    assert migration_body =~ "create table(:animus_events"
+    assert migration_body =~ "create table(:animus_memories"
     assert migration_body =~ "add :trace_id, :text"
     assert migration_body =~ "add :causation_id, :text"
     assert migration_body =~ "add :payload, :map"
-    assert migration_body =~ "create index(:animus_events, [:trace_id])"
-    assert migration_body =~ "create index(:animus_events, [:timestamp])"
+    assert migration_body =~ "create index(:animus_memories, [:trace_id])"
+    assert migration_body =~ "create index(:animus_memories, [:timestamp])"
   end
 
   test "skips the current-schema migration when it already exists", %{tmp_dir: tmp_dir} do
     File.write!(
-      Path.join(tmp_dir, "priv/repo/migrations/20260101000000_create_animus_events.exs"),
+      Path.join(tmp_dir, "priv/repo/migrations/20260101000000_create_animus_memories.exs"),
       "# existing migration\n"
     )
 
@@ -55,9 +55,9 @@ defmodule Mix.Tasks.Animus.InstallTest do
       end)
 
     assert File.ls!(Path.join(tmp_dir, "priv/repo/migrations")) == [
-             "20260101000000_create_animus_events.exs"
+             "20260101000000_create_animus_memories.exs"
            ]
 
-    assert output =~ "skipping create_animus_events.exs"
+    assert output =~ "skipping create_animus_memories.exs"
   end
 end

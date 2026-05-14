@@ -2,24 +2,24 @@ defmodule Animus.QueryTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     :ok
   end
 
   test "returns a timeline for a trace" do
     assert {:ok, payment} =
              Animus.trace("payment_flow", fn ->
-               {:ok, event} = Animus.record(:payment_started)
-               event
+               {:ok, memory} = Animus.record(:payment_started)
+               memory
              end)
 
-    assert {:ok, events} = Animus.timeline(payment.trace_id)
+    assert {:ok, memories} = Animus.timeline(payment.trace_id)
 
     assert [
-             %{event_type: :trace_started},
+             %{memory_type: :trace_started},
              ^payment,
-             %{event_type: :trace_finished}
-           ] = events
+             %{memory_type: :trace_finished}
+           ] = memories
   end
 
   test "returns not found for missing timelines" do
@@ -40,9 +40,9 @@ defmodule Animus.QueryTest do
     {payment_event, timeout_event} = payment
 
     assert {:ok, [root]} = Animus.causal_tree(payment_event.trace_id)
-    assert root.event.event_type == :trace_started
+    assert root.memory.memory_type == :trace_started
 
-    assert [%{event: ^payment_event, children: [%{event: ^timeout_event}]}] = root.children
+    assert [%{memory: ^payment_event, children: [%{memory: ^timeout_event}]}] = root.children
   end
 
   test "explains a trace with narrative and suspected causes" do
@@ -55,12 +55,12 @@ defmodule Animus.QueryTest do
       end)
     end
 
-    assert [%{trace_id: trace_id}] = Animus.events_by_type(:trace_failed)
+    assert [%{trace_id: trace_id}] = Animus.memories_by_type(:trace_failed)
 
     assert {:ok, explanation} = Animus.explain(trace_id)
 
     assert explanation.trace_id == trace_id
-    assert explanation.event_count == 4
+    assert explanation.memory_count == 4
 
     assert explanation.narrative == [
              "Trace payment_flow started",
@@ -69,6 +69,6 @@ defmodule Animus.QueryTest do
              "Trace payment_flow failed: stripe unavailable"
            ]
 
-    assert [%{event_type: :stripe_timeout, severity: :error}] = explanation.suspected_causes
+    assert [%{memory_type: :stripe_timeout, severity: :error}] = explanation.suspected_causes
   end
 end

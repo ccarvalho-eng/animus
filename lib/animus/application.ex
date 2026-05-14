@@ -7,7 +7,7 @@ defmodule Animus.Application do
   def start(_type, _args) do
     children = [
       Animus.RuntimeConfig,
-      Animus.EventLog,
+      Animus.Memories,
       Animus.Watcher,
       Animus.Retention
     ]

@@ -1,10 +1,10 @@
 defmodule Animus.RetentionTest do
   use ExUnit.Case
 
-  alias Animus.Event
+  alias Animus.Memory
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     original_days = Application.get_env(:animus, :retention_days)
 
     on_exit(fn ->
@@ -14,55 +14,55 @@ defmodule Animus.RetentionTest do
     :ok
   end
 
-  test "prunes events older than the default thirty day retention window" do
-    old_event = event("old-trace", DateTime.add(DateTime.utc_now(), -31, :day))
-    recent_event = event("recent-trace", DateTime.add(DateTime.utc_now(), -29, :day))
+  test "prunes memories older than the default thirty day retention window" do
+    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -31, :day))
+    recent_event = memory("recent-trace", DateTime.add(DateTime.utc_now(), -29, :day))
 
-    :ok = Animus.EventLog.insert(old_event)
-    :ok = Animus.EventLog.insert(recent_event)
+    :ok = Animus.Memories.insert(old_event)
+    :ok = Animus.Memories.insert(recent_event)
 
-    assert {:ok, 1} = Animus.prune_events()
+    assert {:ok, 1} = Animus.prune_memories()
 
-    assert [] = Animus.events("old-trace")
-    assert [^recent_event] = Animus.events("recent-trace")
+    assert [] = Animus.memories("old-trace")
+    assert [^recent_event] = Animus.memories("recent-trace")
   end
 
   test "uses the configured retention window" do
     Application.put_env(:animus, :retention_days, 7)
 
-    old_event = event("old-trace", DateTime.add(DateTime.utc_now(), -8, :day))
-    recent_event = event("recent-trace", DateTime.add(DateTime.utc_now(), -6, :day))
+    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -8, :day))
+    recent_event = memory("recent-trace", DateTime.add(DateTime.utc_now(), -6, :day))
 
-    :ok = Animus.EventLog.insert(old_event)
-    :ok = Animus.EventLog.insert(recent_event)
+    :ok = Animus.Memories.insert(old_event)
+    :ok = Animus.Memories.insert(recent_event)
 
-    assert {:ok, 1} = Animus.prune_events()
+    assert {:ok, 1} = Animus.prune_memories()
 
-    assert [] = Animus.events("old-trace")
-    assert [^recent_event] = Animus.events("recent-trace")
+    assert [] = Animus.memories("old-trace")
+    assert [^recent_event] = Animus.memories("recent-trace")
   end
 
   test "can disable retention pruning" do
     Application.put_env(:animus, :retention_days, :infinity)
 
-    old_event = event("old-trace", DateTime.add(DateTime.utc_now(), -365, :day))
-    :ok = Animus.EventLog.insert(old_event)
+    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -365, :day))
+    :ok = Animus.Memories.insert(old_event)
 
-    assert {:ok, 0} = Animus.prune_events()
-    assert [^old_event] = Animus.events("old-trace")
+    assert {:ok, 0} = Animus.prune_memories()
+    assert [^old_event] = Animus.memories("old-trace")
   end
 
-  defp event(trace_id, timestamp) do
-    {:ok, event} =
-      Event.new(%{
+  defp memory(trace_id, timestamp) do
+    {:ok, memory} =
+      Memory.new(%{
         id: Animus.Context.generate_id(),
         timestamp: timestamp,
         trace_id: trace_id,
-        event_type: :test_event,
+        memory_type: :test_event,
         source: :test
       })
 
-    event
+    memory
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:animus, key)

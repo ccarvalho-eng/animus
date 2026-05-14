@@ -24,21 +24,21 @@ defmodule Animus.Retention do
 
   @impl true
   def handle_call(:prune_now, _from, state) do
-    {:reply, {:ok, prune_expired_events()}, state}
+    {:reply, {:ok, prune_expired_memories()}, state}
   end
 
   @impl true
   def handle_info(:prune, state) do
-    _count = prune_expired_events()
+    _count = prune_expired_memories()
     schedule_prune()
 
     {:noreply, state}
   end
 
-  defp prune_expired_events do
+  defp prune_expired_memories do
     case cutoff() do
       :infinity -> 0
-      cutoff -> Animus.EventLog.prune_older_than(cutoff)
+      cutoff -> Animus.Memories.prune_older_than(cutoff)
     end
   end
 

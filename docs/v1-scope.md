@@ -18,10 +18,10 @@ Application Runtime
 Animus SDK
         |
         v
-Event Collector
+Memory Collector
         |
         v
-Event Pipeline
+Memory Pipeline
         |
         v
 Postgres Storage
@@ -35,11 +35,11 @@ UI / API
 
 The SDK normalizes telemetry, tracks trace context, and records selected process
 transitions. The collector and pipeline buffer, compress, sample, and persist
-meaningful events. The query layer reconstructs timelines and causal trees.
+meaningful memories. The query layer reconstructs timelines and causal trees.
 
-## Event Categories
+## Memory Categories
 
-Runtime events:
+Runtime memories:
 
 - `process_spawned`
 - `process_exited`
@@ -47,20 +47,20 @@ Runtime events:
 - `scheduler_pressure`
 - `node_down`
 
-OTP events:
+OTP memories:
 
 - `supervisor_restart`
 - `task_failed`
 - `pool_exhausted`
 - `genserver_timeout`
 
-Domain events:
+Domain memories:
 
 - `payment_started`
 - `checkout_failed`
 - `user_authenticated`
 
-External events:
+External memories:
 
 - `db_query`
 - `external_timeout`
@@ -81,12 +81,12 @@ Timeline lookup should also support date and date-range queries so engineers can
 reopen an incident window later:
 
 ```elixir
-Animus.events_on(~D[2026-05-14])
-Animus.events_between(~U[2026-05-14 13:00:00Z], ~U[2026-05-14 14:00:00Z])
+Animus.memories_on(~D[2026-05-14])
+Animus.memories_between(~U[2026-05-14 13:00:00Z], ~U[2026-05-14 14:00:00Z])
 ```
 
-Context propagation links events through `trace_id`, `parent_id`, and
-`causation_id`. Without consistent context, Animus becomes event noise.
+Context propagation links memories through `trace_id`, `parent_id`, and
+`causation_id`. Without consistent context, Animus becomes memory noise.
 
 Process lifecycle tracking records meaningful transitions only: spawn, exit,
 restart, mailbox pressure, and abnormal behavior. V1 should avoid global process
@@ -121,22 +121,23 @@ cheap before considering columnar storage or long-term analytics systems.
 Initial storage shape:
 
 ```sql
-CREATE TABLE animus_events (
+CREATE TABLE animus_memories (
   id TEXT PRIMARY KEY,
   timestamp TIMESTAMP NOT NULL,
   trace_id TEXT,
   parent_id TEXT,
+  causation_id TEXT,
   pid TEXT,
   node TEXT,
   source TEXT,
-  event_type TEXT,
+  memory_type TEXT,
   severity TEXT,
   payload JSONB
 );
 
-CREATE INDEX idx_animus_events_trace_id ON animus_events(trace_id);
-CREATE INDEX idx_animus_events_timestamp ON animus_events(timestamp);
-CREATE INDEX idx_animus_events_event_type ON animus_events(event_type);
+CREATE INDEX idx_animus_memories_trace_id ON animus_memories(trace_id);
+CREATE INDEX idx_animus_memories_timestamp ON animus_memories(timestamp);
+CREATE INDEX idx_animus_memories_memory_type ON animus_memories(memory_type);
 ```
 
 Host applications install the migration through:
@@ -146,7 +147,7 @@ mix animus.install
 mix ecto.migrate
 ```
 
-Retention is part of the storage contract. V1 keeps events for 30 days by
+Retention is part of the storage contract. V1 keeps memories for 30 days by
 default and prunes old rows through a supervised worker. Applications can change
 the retention window or disable pruning:
 
@@ -177,7 +178,7 @@ Animus.watch(MyApp.PaymentSupervisor)
 
 ## Technical Risks
 
-Event explosion is the largest V1 risk. Record meaningful transitions only.
+Memory explosion is the largest V1 risk. Record meaningful transitions only.
 Sampling, aggregation, and adaptive tracing can follow after the first useful
 incident workflow is proven.
 
@@ -185,4 +186,4 @@ Tracing overhead must stay bounded. Prefer telemetry-first instrumentation and
 selective watchers instead of global tracing.
 
 Context loss destroys the core value. Trace propagation, parent linkage, and
-event continuity are first-class design constraints.
+memory continuity are first-class design constraints.

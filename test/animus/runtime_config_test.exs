@@ -2,7 +2,7 @@ defmodule Animus.RuntimeConfigTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     Animus.enable()
 
     on_exit(fn ->
@@ -12,22 +12,22 @@ defmodule Animus.RuntimeConfigTest do
     :ok
   end
 
-  test "records events while enabled" do
+  test "records memories while enabled" do
     assert Animus.enabled?()
 
-    assert {:ok, event} = Animus.record(:payment_started)
-    assert [^event] = Animus.events(event.trace_id)
+    assert {:ok, memory} = Animus.record(:payment_started)
+    assert [^memory] = Animus.memories(memory.trace_id)
   end
 
-  test "pauses event recording while disabled" do
+  test "pauses memory recording while disabled" do
     assert :ok = Animus.disable()
     refute Animus.enabled?()
 
     assert {:ok, nil} = Animus.record(:payment_started)
-    assert [] = Animus.events_by_type(:payment_started)
+    assert [] = Animus.memories_by_type(:payment_started)
   end
 
-  test "pauses trace boundary events while disabled" do
+  test "pauses trace boundary memories while disabled" do
     assert :ok = Animus.disable()
 
     assert {:ok, :result} =
@@ -36,8 +36,8 @@ defmodule Animus.RuntimeConfigTest do
                :result
              end)
 
-    assert [] = Animus.events_by_type(:trace_started)
-    assert [] = Animus.events_by_type(:payment_started)
+    assert [] = Animus.memories_by_type(:trace_started)
+    assert [] = Animus.memories_by_type(:payment_started)
   end
 
   test "pauses process watchers while disabled" do
@@ -54,7 +54,7 @@ defmodule Animus.RuntimeConfigTest do
     send(pid, :stop)
     Process.sleep(50)
 
-    assert [] = Animus.events_by_type(:process_exited)
+    assert [] = Animus.memories_by_type(:process_exited)
   end
 
   test "can resume recording after being disabled" do
@@ -62,9 +62,9 @@ defmodule Animus.RuntimeConfigTest do
     assert {:ok, nil} = Animus.record(:paused_event)
 
     assert :ok = Animus.enable()
-    assert {:ok, event} = Animus.record(:resumed_event)
+    assert {:ok, memory} = Animus.record(:resumed_event)
 
-    assert [] = Animus.events_by_type(:paused_event)
-    assert [^event] = Animus.events_by_type(:resumed_event)
+    assert [] = Animus.memories_by_type(:paused_event)
+    assert [^memory] = Animus.memories_by_type(:resumed_event)
   end
 end

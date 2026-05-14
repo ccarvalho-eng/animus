@@ -17,9 +17,9 @@ defmodule Animus.Context do
   def restore(nil), do: Process.delete(@key)
   def restore(context), do: Process.put(@key, context)
 
-  @spec advance(Animus.Event.t()) :: t()
-  def advance(event) do
-    put(%{trace_id: event.trace_id, parent_id: event.id})
+  @spec advance(Animus.Memory.t()) :: t()
+  def advance(memory) do
+    put(%{trace_id: memory.trace_id, parent_id: memory.id})
   end
 
   @spec generate_id() :: String.t()

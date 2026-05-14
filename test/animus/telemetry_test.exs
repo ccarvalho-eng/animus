@@ -2,7 +2,7 @@ defmodule Animus.TelemetryTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     handler_id = {:animus_test, self(), System.unique_integer([:positive])}
 
     on_exit(fn ->
@@ -12,7 +12,7 @@ defmodule Animus.TelemetryTest do
     {:ok, handler_id: handler_id}
   end
 
-  test "records normalized telemetry events", %{handler_id: handler_id} do
+  test "records normalized telemetry memories", %{handler_id: handler_id} do
     assert :ok =
              Animus.attach_telemetry(handler_id, [[:phoenix, :endpoint, :stop]],
                trace_id: "telemetry-trace"
@@ -26,7 +26,7 @@ defmodule Animus.TelemetryTest do
 
     assert [
              %{
-               event_type: :telemetry_event,
+               memory_type: :telemetry_event,
                source: :telemetry,
                trace_id: "telemetry-trace",
                data: %{
@@ -35,7 +35,7 @@ defmodule Animus.TelemetryTest do
                  metadata: %{route: "/payments", conn: ":not_serialized"}
                }
              }
-           ] = Animus.events("telemetry-trace")
+           ] = Animus.memories("telemetry-trace")
   end
 
   test "uses telemetry metadata trace ids when present", %{handler_id: handler_id} do
@@ -47,6 +47,6 @@ defmodule Animus.TelemetryTest do
       %{trace_id: "metadata-trace", reason: :timeout}
     )
 
-    assert [%{trace_id: "metadata-trace"}] = Animus.events("metadata-trace")
+    assert [%{trace_id: "metadata-trace"}] = Animus.memories("metadata-trace")
   end
 end

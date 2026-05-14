@@ -3,40 +3,40 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventLog, Query, Retention, RuntimeConfig, Telemetry, Watcher}
+  alias Animus.{Context, Memory, Memories, Query, Retention, RuntimeConfig, Telemetry, Watcher}
 
-  @type event_type :: atom() | String.t()
-  @type event_data :: map()
+  @type memory_type :: atom() | String.t()
+  @type memory_data :: map()
 
   @doc """
-  Records a domain event in the current trace context.
+  Records a domain memory in the current trace context.
   """
-  @spec record(event_type(), event_data(), keyword()) ::
-          {:ok, Event.t()}
+  @spec record(memory_type(), memory_data(), keyword()) ::
+          {:ok, Memory.t()}
           | {:ok, nil}
           | {:error, {:invalid_data, :not_a_map}}
-          | Event.error()
-  def record(event_type, data \\ %{}, opts \\ [])
+          | Memory.error()
+  def record(memory_type, data \\ %{}, opts \\ [])
 
-  def record(_event_type, data, _opts) when not is_map(data) do
+  def record(_memory_type, data, _opts) when not is_map(data) do
     {:error, {:invalid_data, :not_a_map}}
   end
 
-  def record(event_type, data, opts) do
+  def record(memory_type, data, opts) do
     if enabled?() do
       context = Context.current()
 
-      event_type
-      |> event_attrs(data, opts, context)
-      |> Event.new()
-      |> insert_event(advance_context?: context != nil)
+      memory_type
+      |> memory_attrs(data, opts, context)
+      |> Memory.new()
+      |> insert_memory(advance_context?: context != nil)
     else
       {:ok, nil}
     end
   end
 
   @doc """
-  Runs a function inside a trace and records trace boundary events.
+  Runs a function inside a trace and records trace boundary memories.
   """
   @spec trace(String.t(), keyword(), (-> result)) :: {:ok, result} when result: term()
   def trace(name, opts \\ [], fun) when is_function(fun, 0) do
@@ -53,9 +53,9 @@ defmodule Animus do
 
     {:ok, started} =
       :trace_started
-      |> event_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), nil)
-      |> Event.new()
-      |> insert_event(advance_context?: false)
+      |> memory_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), nil)
+      |> Memory.new()
+      |> insert_memory(advance_context?: false)
 
     Context.put(%{trace_id: trace_id, parent_id: started.id})
 
@@ -64,22 +64,22 @@ defmodule Animus do
 
       {:ok, _finished} =
         :trace_finished
-        |> event_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), Context.current())
-        |> Event.new()
-        |> insert_event(advance_context?: true)
+        |> memory_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), Context.current())
+        |> Memory.new()
+        |> insert_memory(advance_context?: true)
 
       {:ok, result}
     rescue
       exception ->
         {:ok, _failed} =
           :trace_failed
-          |> event_attrs(
+          |> memory_attrs(
             %{name: name, error: Exception.message(exception)},
             Keyword.put(opts, :trace_id, trace_id),
             Context.current()
           )
-          |> Event.new()
-          |> insert_event(advance_context?: true)
+          |> Memory.new()
+          |> insert_memory(advance_context?: true)
 
         reraise exception, __STACKTRACE__
     after
@@ -88,54 +88,55 @@ defmodule Animus do
   end
 
   @doc """
-  Returns events for a trace ordered by the time they were recorded.
+  Returns memories for a trace ordered by the time they were recorded.
   """
-  @spec events(term()) :: [Event.t()]
-  def events(trace_id), do: EventLog.list_by_trace(trace_id)
+  @spec memories(term()) :: [Memory.t()]
+  def memories(trace_id), do: Memories.list_by_trace(trace_id)
 
   @doc """
-  Returns the ordered event timeline for a trace.
+  Returns the ordered memory timeline for a trace.
   """
-  @spec timeline(term()) :: {:ok, [Event.t()]} | {:error, :trace_not_found}
-  def timeline(trace_id), do: Query.timeline(events(trace_id))
+  @spec timeline(term()) :: {:ok, [Memory.t()]} | {:error, :trace_not_found}
+  def timeline(trace_id), do: Query.timeline(memories(trace_id))
 
   @doc """
-  Returns the causal tree for a trace using event parent links.
+  Returns the causal tree for a trace using memory parent links.
   """
   @spec causal_tree(term()) :: {:ok, [Query.causal_node()]} | {:error, :trace_not_found}
-  def causal_tree(trace_id), do: Query.causal_tree(events(trace_id))
+  def causal_tree(trace_id), do: Query.causal_tree(memories(trace_id))
 
   @doc """
   Explains a trace with a compact narrative and suspected causes.
   """
   @spec explain(term()) :: {:ok, Query.explanation()} | {:error, :trace_not_found}
-  def explain(trace_id), do: Query.explain(trace_id, events(trace_id))
+  def explain(trace_id), do: Query.explain(trace_id, memories(trace_id))
 
   @doc """
-  Returns events of a specific type ordered by the time they were recorded.
+  Returns memories of a specific type ordered by the time they were recorded.
   """
-  @spec events_by_type(event_type()) :: [Event.t()]
-  def events_by_type(event_type), do: EventLog.list_by_type(event_type)
+  @spec memories_by_type(memory_type()) :: [Memory.t()]
+  def memories_by_type(memory_type), do: Memories.list_by_type(memory_type)
 
   @doc """
-  Returns events recorded between two datetimes.
+  Returns memories recorded between two datetimes.
 
   The start is inclusive and the end is exclusive.
   """
-  @spec events_between(DateTime.t(), DateTime.t()) :: [Event.t()] | {:error, :invalid_date_range}
-  def events_between(start_at, end_at) do
-    EventLog.list_between(start_at, end_at)
+  @spec memories_between(DateTime.t(), DateTime.t()) ::
+          [Memory.t()] | {:error, :invalid_date_range}
+  def memories_between(start_at, end_at) do
+    Memories.list_between(start_at, end_at)
   end
 
   @doc """
-  Returns events recorded on a UTC date.
+  Returns memories recorded on a UTC date.
   """
-  @spec events_on(Date.t()) :: [Event.t()]
-  def events_on(date) do
+  @spec memories_on(Date.t()) :: [Memory.t()]
+  def memories_on(date) do
     start_at = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
     end_at = DateTime.add(start_at, 1, :day)
 
-    events_between(start_at, end_at)
+    memories_between(start_at, end_at)
   end
 
   @doc """
@@ -188,7 +189,7 @@ defmodule Animus do
   def unwatch(watch_ref), do: Watcher.unwatch(watch_ref)
 
   @doc """
-  Attaches Animus to telemetry events and records normalized telemetry events.
+  Attaches Animus to telemetry memories and records normalized telemetry memories.
   """
   @spec attach_telemetry(term(), [:telemetry.event_name()], keyword()) ::
           :ok | {:error, :already_exists}
@@ -203,10 +204,10 @@ defmodule Animus do
   def detach_telemetry(handler_id), do: Telemetry.detach(handler_id)
 
   @doc """
-  Prunes events outside the configured retention window.
+  Prunes memories outside the configured retention window.
   """
-  @spec prune_events() :: {:ok, non_neg_integer()}
-  def prune_events, do: Retention.prune_now()
+  @spec prune_memories() :: {:ok, non_neg_integer()}
+  def prune_memories, do: Retention.prune_now()
 
   @doc """
   Returns whether Animus is currently recording runtime memory.
@@ -215,18 +216,18 @@ defmodule Animus do
   def enabled?, do: RuntimeConfig.enabled?()
 
   @doc """
-  Enables event recording.
+  Enables memory recording.
   """
   @spec enable() :: :ok
   def enable, do: RuntimeConfig.enable()
 
   @doc """
-  Pauses event recording without detaching application instrumentation.
+  Pauses memory recording without detaching application instrumentation.
   """
   @spec disable() :: :ok
   def disable, do: RuntimeConfig.disable()
 
-  defp event_attrs(event_type, data, opts, context) do
+  defp memory_attrs(memory_type, data, opts, context) do
     trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()
 
     %{
@@ -237,24 +238,24 @@ defmodule Animus do
       causation_id: Keyword.get(opts, :causation_id),
       pid: self(),
       node: node(),
-      event_type: event_type,
+      memory_type: memory_type,
       source: Keyword.get(opts, :source, :domain),
       severity: Keyword.get(opts, :severity),
       data: data
     }
   end
 
-  defp insert_event({:ok, event}, opts) do
-    EventLog.insert(event)
+  defp insert_memory({:ok, memory}, opts) do
+    Memories.insert(memory)
 
     if Keyword.get(opts, :advance_context?, true) do
-      Context.advance(event)
+      Context.advance(memory)
     end
 
-    {:ok, event}
+    {:ok, memory}
   end
 
-  defp insert_event({:error, reason}, _opts), do: {:error, reason}
+  defp insert_memory({:error, reason}, _opts), do: {:error, reason}
 
   defp context_trace_id(nil), do: nil
   defp context_trace_id(%{trace_id: trace_id}), do: trace_id

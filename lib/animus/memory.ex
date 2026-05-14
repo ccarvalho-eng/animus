@@ -1,9 +1,9 @@
-defmodule Animus.Event do
+defmodule Animus.Memory do
   @moduledoc """
-  Internal event representation for causal runtime memory.
+  Internal memory representation for causal runtime memory.
   """
 
-  @required_fields [:id, :timestamp, :trace_id, :event_type, :source]
+  @required_fields [:id, :timestamp, :trace_id, :memory_type, :source]
   @optional_fields [:parent_id, :causation_id, :pid, :node, :severity, :data]
   @fields @required_fields ++ @optional_fields
 
@@ -26,7 +26,7 @@ defmodule Animus.Event do
           causation_id: term() | nil,
           pid: pid() | String.t() | nil,
           node: node() | String.t() | nil,
-          event_type: atom() | String.t(),
+          memory_type: atom() | String.t(),
           source: atom() | String.t(),
           severity: atom() | String.t() | nil,
           data: map()
@@ -52,12 +52,12 @@ defmodule Animus.Event do
         {:error, {:unknown_fields, unknown_fields}}
 
       true ->
-        event =
+        memory =
           attrs
           |> Map.put_new(:data, %{})
           |> then(&struct!(__MODULE__, &1))
 
-        {:ok, event}
+        {:ok, memory}
     end
   end
 

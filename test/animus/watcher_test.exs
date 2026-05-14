@@ -2,11 +2,11 @@ defmodule Animus.WatcherTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     :ok
   end
 
-  test "records process lifecycle events for a watched pid" do
+  test "records process lifecycle memories for a watched pid" do
     parent = self()
 
     pid =
@@ -23,14 +23,14 @@ defmodule Animus.WatcherTest do
     assert {:ok, watch_ref} = Animus.watch(pid, trace_id: "watch-trace")
     send(pid, :stop)
 
-    assert_event(:process_exited, fn event ->
-      event.trace_id == "watch-trace" and event.data.monitor_ref == inspect(watch_ref)
+    assert_event(:process_exited, fn memory ->
+      memory.trace_id == "watch-trace" and memory.data.monitor_ref == inspect(watch_ref)
     end)
 
     assert [
-             %{event_type: :process_watch_started},
-             %{event_type: :process_exited, severity: :info}
-           ] = Animus.events("watch-trace")
+             %{memory_type: :process_watch_started},
+             %{memory_type: :process_exited, severity: :info}
+           ] = Animus.memories("watch-trace")
   end
 
   test "records abnormal process exits as errors" do
@@ -44,8 +44,8 @@ defmodule Animus.WatcherTest do
     assert {:ok, _watch_ref} = Animus.watch(pid, trace_id: "crash-trace")
     send(pid, :boom)
 
-    assert_event(:process_exited, fn event ->
-      event.trace_id == "crash-trace" and event.severity == :error
+    assert_event(:process_exited, fn memory ->
+      memory.trace_id == "crash-trace" and memory.severity == :error
     end)
   end
 
@@ -68,30 +68,30 @@ defmodule Animus.WatcherTest do
     refute_event(:process_exited, "unwatched-trace")
   end
 
-  defp assert_event(event_type, predicate) do
+  defp assert_event(memory_type, predicate) do
     deadline = System.monotonic_time(:millisecond) + 1_000
-    assert_event_until(event_type, predicate, deadline)
+    assert_event_until(memory_type, predicate, deadline)
   end
 
-  defp assert_event_until(event_type, predicate, deadline) do
-    event = Enum.find(Animus.events_by_type(event_type), predicate)
+  defp assert_event_until(memory_type, predicate, deadline) do
+    memory = Enum.find(Animus.memories_by_type(memory_type), predicate)
 
     cond do
-      event ->
-        event
+      memory ->
+        memory
 
       System.monotonic_time(:millisecond) >= deadline ->
-        flunk("expected #{event_type} event")
+        flunk("expected #{memory_type} memory")
 
       true ->
         Process.sleep(10)
-        assert_event_until(event_type, predicate, deadline)
+        assert_event_until(memory_type, predicate, deadline)
     end
   end
 
-  defp refute_event(event_type, trace_id) do
+  defp refute_event(memory_type, trace_id) do
     Process.sleep(50)
 
-    refute Enum.any?(Animus.events_by_type(event_type), &(&1.trace_id == trace_id))
+    refute Enum.any?(Animus.memories_by_type(memory_type), &(&1.trace_id == trace_id))
   end
 end

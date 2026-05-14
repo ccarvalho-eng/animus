@@ -2,22 +2,22 @@ defmodule Animus.PublicApiTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventLog.clear()
+    Animus.Memories.clear()
     :ok
   end
 
-  test "records a domain event with generated runtime context" do
-    assert {:ok, event} = Animus.record(:payment_started, %{amount: 42})
+  test "records a domain memory with generated runtime context" do
+    assert {:ok, memory} = Animus.record(:payment_started, %{amount: 42})
 
-    assert event.id
-    assert event.trace_id
-    assert event.event_type == :payment_started
-    assert event.source == :domain
-    assert event.data == %{amount: 42}
-    assert event.pid == self()
-    assert event.node == node()
+    assert memory.id
+    assert memory.trace_id
+    assert memory.memory_type == :payment_started
+    assert memory.source == :domain
+    assert memory.data == %{amount: 42}
+    assert memory.pid == self()
+    assert memory.node == node()
 
-    assert [^event] = Animus.events(event.trace_id)
+    assert [^memory] = Animus.memories(memory.trace_id)
   end
 
   test "standalone records do not leak context into later standalone records" do
@@ -28,7 +28,7 @@ defmodule Animus.PublicApiTest do
     refute second.parent_id == first.id
   end
 
-  test "links events recorded inside a trace" do
+  test "links memories recorded inside a trace" do
     assert {:ok, result} =
              Animus.trace("payment_flow", fn ->
                {:ok, first} = Animus.record(:payment_started)
@@ -43,33 +43,33 @@ defmodule Animus.PublicApiTest do
     assert second.parent_id == first.id
 
     assert [
-             %{event_type: :trace_started},
-             %{event_type: :payment_started},
-             %{event_type: :stripe_timeout},
-             %{event_type: :trace_finished}
-           ] = Animus.events(first.trace_id)
+             %{memory_type: :trace_started},
+             %{memory_type: :payment_started},
+             %{memory_type: :stripe_timeout},
+             %{memory_type: :trace_finished}
+           ] = Animus.memories(first.trace_id)
   end
 
   test "restores the previous context after a trace exits" do
     assert {:ok, outer} =
              Animus.trace("outer", fn ->
-               {:ok, event} = Animus.record(:outer_event)
+               {:ok, memory} = Animus.record(:outer_event)
 
                assert {:ok, :inner_result} =
                         Animus.trace("inner", fn ->
                           {:ok, inner} = Animus.record(:inner_event)
-                          refute inner.trace_id == event.trace_id
+                          refute inner.trace_id == memory.trace_id
                           :inner_result
                         end)
 
                {:ok, after_inner} = Animus.record(:after_inner)
-               assert after_inner.trace_id == event.trace_id
+               assert after_inner.trace_id == memory.trace_id
 
-               event
+               memory
              end)
 
-    assert [%{event_type: :trace_started}, %{event_type: :outer_event}, _, _] =
-             Animus.events(outer.trace_id)
+    assert [%{memory_type: :trace_started}, %{memory_type: :outer_event}, _, _] =
+             Animus.memories(outer.trace_id)
   end
 
   test "records a failed trace before reraising" do
@@ -79,12 +79,12 @@ defmodule Animus.PublicApiTest do
       end)
     end
 
-    assert [%{trace_id: trace_id}] = Animus.events_by_type(:trace_failed)
+    assert [%{trace_id: trace_id}] = Animus.memories_by_type(:trace_failed)
 
     assert [
-             %{event_type: :trace_started},
-             %{event_type: :trace_failed}
-           ] = Animus.events(trace_id)
+             %{memory_type: :trace_started},
+             %{memory_type: :trace_failed}
+           ] = Animus.memories(trace_id)
   end
 
   test "rejects non-map payloads" do
