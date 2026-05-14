@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore, Query, Retention, RuntimeConfig, Telemetry, Watcher}
+  alias Animus.{Context, Event, EventLog, Query, Retention, RuntimeConfig, Telemetry, Watcher}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -91,7 +91,7 @@ defmodule Animus do
   Returns events for a trace ordered by the time they were recorded.
   """
   @spec events(term()) :: [Event.t()]
-  def events(trace_id), do: EventStore.list_by_trace(trace_id)
+  def events(trace_id), do: EventLog.list_by_trace(trace_id)
 
   @doc """
   Returns the ordered event timeline for a trace.
@@ -115,7 +115,28 @@ defmodule Animus do
   Returns events of a specific type ordered by the time they were recorded.
   """
   @spec events_by_type(event_type()) :: [Event.t()]
-  def events_by_type(event_type), do: EventStore.list_by_type(event_type)
+  def events_by_type(event_type), do: EventLog.list_by_type(event_type)
+
+  @doc """
+  Returns events recorded between two datetimes.
+
+  The start is inclusive and the end is exclusive.
+  """
+  @spec events_between(DateTime.t(), DateTime.t()) :: [Event.t()] | {:error, :invalid_date_range}
+  def events_between(start_at, end_at) do
+    EventLog.list_between(start_at, end_at)
+  end
+
+  @doc """
+  Returns events recorded on a UTC date.
+  """
+  @spec events_on(Date.t()) :: [Event.t()]
+  def events_on(date) do
+    start_at = DateTime.new!(date, ~T[00:00:00], "Etc/UTC")
+    end_at = DateTime.add(start_at, 1, :day)
+
+    events_between(start_at, end_at)
+  end
 
   @doc """
   Returns the current trace context for propagation across process boundaries.
@@ -224,7 +245,7 @@ defmodule Animus do
   end
 
   defp insert_event({:ok, event}, opts) do
-    EventStore.insert(event)
+    EventLog.insert(event)
 
     if Keyword.get(opts, :advance_context?, true) do
       Context.advance(event)

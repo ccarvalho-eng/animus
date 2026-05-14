@@ -2,7 +2,7 @@ defmodule Animus.RuntimeConfigTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventStore.clear()
+    Animus.EventLog.clear()
     Animus.enable()
 
     on_exit(fn ->

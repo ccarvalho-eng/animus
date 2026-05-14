@@ -38,7 +38,7 @@ defmodule Animus.Retention do
   defp prune_expired_events do
     case cutoff() do
       :infinity -> 0
-      cutoff -> Animus.EventStore.prune_older_than(cutoff)
+      cutoff -> Animus.EventLog.prune_older_than(cutoff)
     end
   end
 

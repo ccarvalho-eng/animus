@@ -77,6 +77,14 @@ Timeline reconstruction should answer:
 - What chain propagated failure?
 - Which actor destabilized the system?
 
+Timeline lookup should also support date and date-range queries so engineers can
+reopen an incident window later:
+
+```elixir
+Animus.events_on(~D[2026-05-14])
+Animus.events_between(~U[2026-05-14 13:00:00Z], ~U[2026-05-14 14:00:00Z])
+```
+
 Context propagation links events through `trace_id`, `parent_id`, and
 `causation_id`. Without consistent context, Animus becomes event noise.
 

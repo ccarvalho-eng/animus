@@ -1,4 +1,4 @@
-defmodule Animus.EventStore do
+defmodule Animus.EventLog do
   @moduledoc false
 
   use GenServer
@@ -23,6 +23,11 @@ defmodule Animus.EventStore do
   @spec list_by_type(term()) :: [Event.t()]
   def list_by_type(event_type) do
     GenServer.call(__MODULE__, {:list_by_type, event_type})
+  end
+
+  @spec list_between(DateTime.t(), DateTime.t()) :: [Event.t()] | {:error, :invalid_date_range}
+  def list_between(start_at, end_at) do
+    GenServer.call(__MODULE__, {:list_between, start_at, end_at})
   end
 
   @spec clear() :: :ok
@@ -51,6 +56,14 @@ defmodule Animus.EventStore do
     {:reply, Enum.filter(events, &(&1.event_type == event_type)), events}
   end
 
+  def handle_call({:list_between, start_at, end_at}, _from, events) do
+    if DateTime.compare(start_at, end_at) == :gt do
+      {:reply, {:error, :invalid_date_range}, events}
+    else
+      {:reply, Enum.filter(events, &between?(&1, start_at, end_at)), events}
+    end
+  end
+
   def handle_call(:clear, _from, _events) do
     {:reply, :ok, []}
   end
@@ -62,5 +75,10 @@ defmodule Animus.EventStore do
       end)
 
     {:reply, length(expired), retained}
+  end
+
+  defp between?(event, start_at, end_at) do
+    DateTime.compare(event.timestamp, start_at) in [:eq, :gt] and
+      DateTime.compare(event.timestamp, end_at) == :lt
   end
 end

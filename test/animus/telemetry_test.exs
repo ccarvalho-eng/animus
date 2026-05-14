@@ -2,7 +2,7 @@ defmodule Animus.TelemetryTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventStore.clear()
+    Animus.EventLog.clear()
     handler_id = {:animus_test, self(), System.unique_integer([:positive])}
 
     on_exit(fn ->

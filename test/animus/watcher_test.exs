@@ -2,7 +2,7 @@ defmodule Animus.WatcherTest do
   use ExUnit.Case
 
   setup do
-    Animus.EventStore.clear()
+    Animus.EventLog.clear()
     :ok
   end
 
