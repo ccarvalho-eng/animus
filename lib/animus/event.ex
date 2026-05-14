@@ -32,11 +32,14 @@ defmodule Animus.Event do
           data: map()
         }
 
-  @spec new(map()) ::
-          {:ok, t()}
-          | {:error, {:missing_fields, [atom()]}}
+  @type error ::
+          {:error, {:missing_fields, [atom()]}}
           | {:error, {:unknown_fields, [term()]}}
           | {:error, {:invalid_attrs, :not_a_map}}
+
+  @spec new(map()) ::
+          {:ok, t()}
+          | error()
   def new(attrs) when is_map(attrs) do
     missing_fields = missing_fields(attrs)
     unknown_fields = unknown_fields(attrs)

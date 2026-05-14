@@ -2,4 +2,144 @@ defmodule Animus do
   @moduledoc """
   Operational memory for Elixir and OTP systems.
   """
+
+  alias Animus.{Context, Event, EventStore}
+
+  @type event_type :: atom() | String.t()
+  @type event_data :: map()
+
+  @doc """
+  Records a domain event in the current trace context.
+  """
+  @spec record(event_type(), event_data(), keyword()) ::
+          {:ok, Event.t()}
+          | {:error, {:invalid_data, :not_a_map}}
+          | Event.error()
+  def record(event_type, data \\ %{}, opts \\ [])
+
+  def record(_event_type, data, _opts) when not is_map(data) do
+    {:error, {:invalid_data, :not_a_map}}
+  end
+
+  def record(event_type, data, opts) do
+    context = Context.current()
+
+    event_type
+    |> event_attrs(data, opts, context)
+    |> Event.new()
+    |> insert_event(advance_context?: context != nil)
+  end
+
+  @doc """
+  Runs a function inside a trace and records trace boundary events.
+  """
+  @spec trace(String.t(), keyword(), (-> result)) :: {:ok, result} when result: term()
+  def trace(name, opts \\ [], fun) when is_function(fun, 0) do
+    trace_id = Keyword.get_lazy(opts, :trace_id, &Context.generate_id/0)
+    previous_context = Context.current()
+
+    {:ok, started} =
+      :trace_started
+      |> event_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), nil)
+      |> Event.new()
+      |> insert_event(advance_context?: false)
+
+    Context.put(%{trace_id: trace_id, parent_id: started.id})
+
+    try do
+      result = fun.()
+
+      {:ok, _finished} =
+        :trace_finished
+        |> event_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), Context.current())
+        |> Event.new()
+        |> insert_event(advance_context?: true)
+
+      {:ok, result}
+    rescue
+      exception ->
+        {:ok, _failed} =
+          :trace_failed
+          |> event_attrs(
+            %{name: name, error: Exception.message(exception)},
+            Keyword.put(opts, :trace_id, trace_id),
+            Context.current()
+          )
+          |> Event.new()
+          |> insert_event(advance_context?: true)
+
+        reraise exception, __STACKTRACE__
+    after
+      Context.restore(previous_context)
+    end
+  end
+
+  @doc """
+  Returns events for a trace ordered by the time they were recorded.
+  """
+  @spec events(term()) :: [Event.t()]
+  def events(trace_id), do: EventStore.list_by_trace(trace_id)
+
+  @doc """
+  Returns events of a specific type ordered by the time they were recorded.
+  """
+  @spec events_by_type(event_type()) :: [Event.t()]
+  def events_by_type(event_type), do: EventStore.list_by_type(event_type)
+
+  @doc """
+  Returns the current trace context for propagation across process boundaries.
+  """
+  @spec current_context() :: Context.t() | nil
+  def current_context, do: Context.current()
+
+  @doc """
+  Runs a function with a previously captured trace context.
+  """
+  @spec with_context(Context.t() | nil, (-> result)) :: result when result: term()
+  def with_context(context, fun) when is_function(fun, 0) do
+    previous_context = Context.current()
+    Context.restore(context)
+
+    try do
+      fun.()
+    after
+      Context.restore(previous_context)
+    end
+  end
+
+  defp event_attrs(event_type, data, opts, context) do
+    trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()
+
+    %{
+      id: Context.generate_id(),
+      timestamp: DateTime.utc_now(),
+      trace_id: trace_id,
+      parent_id: Keyword.get(opts, :parent_id) || context_parent_id(context),
+      causation_id: Keyword.get(opts, :causation_id),
+      pid: self(),
+      node: node(),
+      event_type: event_type,
+      source: Keyword.get(opts, :source, :domain),
+      severity: Keyword.get(opts, :severity),
+      data: data
+    }
+  end
+
+  defp insert_event({:ok, event}, opts) do
+    EventStore.insert(event)
+
+    if Keyword.get(opts, :advance_context?, true) do
+      Context.advance(event)
+    end
+
+    {:ok, event}
+  end
+
+  defp insert_event({:error, reason}, _opts), do: {:error, reason}
+
+  defp context_trace_id(nil), do: nil
+  defp context_trace_id(%{trace_id: trace_id}), do: trace_id
+
+  defp context_parent_id(nil), do: nil
+  defp context_parent_id(%{parent_id: parent_id}), do: parent_id
 end
