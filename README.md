@@ -10,6 +10,9 @@ which actor or dependency propagated failure.
 Animus is not another logging platform, metrics dashboard, or generic APM clone.
 It is OTP-native forensic tooling for production incident reconstruction.
 
+See [Product space](docs/product-space.md) for the line Animus should hold
+against existing observability and BEAM inspection tools.
+
 ## Why It Exists
 
 Production incidents rarely live in one signal. A failed request may involve a
