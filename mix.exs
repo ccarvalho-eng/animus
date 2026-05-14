@@ -30,6 +30,7 @@ defmodule Animus.MixProject do
   defp deps do
     [
       {:ecto_sql, "~> 3.13"},
+      {:jason, "~> 1.4"},
       {:postgrex, "~> 0.22.2"},
       {:telemetry, "~> 1.3"}
     ]
