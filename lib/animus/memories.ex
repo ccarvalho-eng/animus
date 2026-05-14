@@ -64,7 +64,7 @@ defmodule Animus.Memories do
     end
   end
 
-  def handle_call(:clear, _from, _memorys) do
+  def handle_call(:clear, _from, _memories) do
     {:reply, :ok, []}
   end
 

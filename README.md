@@ -195,6 +195,10 @@ mix precommit
 mix examples.smoke
 ```
 
+Every feature should add or update an executable example. The examples are part
+of the QA surface, so `mix precommit` runs the payment incident smoke app in
+addition to the library tests.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).

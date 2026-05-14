@@ -6,6 +6,7 @@
 ## Testing
 
 - [ ] `mix precommit`
+- [ ] New or changed features are covered by an executable example, or this PR explains why an example is not applicable
 
 ## Checklist
 
