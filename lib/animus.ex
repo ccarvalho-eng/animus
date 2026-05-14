@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore}
+  alias Animus.{Context, Event, EventStore, Query}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -79,6 +79,24 @@ defmodule Animus do
   """
   @spec events(term()) :: [Event.t()]
   def events(trace_id), do: EventStore.list_by_trace(trace_id)
+
+  @doc """
+  Returns the ordered event timeline for a trace.
+  """
+  @spec timeline(term()) :: {:ok, [Event.t()]} | {:error, :trace_not_found}
+  def timeline(trace_id), do: Query.timeline(events(trace_id))
+
+  @doc """
+  Returns the causal tree for a trace using event parent links.
+  """
+  @spec causal_tree(term()) :: {:ok, [Query.causal_node()]} | {:error, :trace_not_found}
+  def causal_tree(trace_id), do: Query.causal_tree(events(trace_id))
+
+  @doc """
+  Explains a trace with a compact narrative and suspected causes.
+  """
+  @spec explain(term()) :: {:ok, Query.explanation()} | {:error, :trace_not_found}
+  def explain(trace_id), do: Query.explain(trace_id, events(trace_id))
 
   @doc """
   Returns events of a specific type ordered by the time they were recorded.
