@@ -115,8 +115,15 @@ failures, retry amplification, resource pressure, and restart cascades.
 
 ## Storage
 
-V1 uses Postgres only. It should remain simple, reliable, and operationally
-cheap before considering columnar storage or long-term analytics systems.
+V1 uses the host application's Postgres repo. Animus does not start or own an
+Ecto repo; host applications configure the repo they already operate:
+
+```elixir
+config :animus, repo: MyApp.Repo
+```
+
+It should remain simple, reliable, and operationally cheap before considering
+columnar storage or long-term analytics systems.
 
 Initial storage shape:
 

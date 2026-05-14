@@ -10,34 +10,52 @@ defmodule Animus.Memories do
     GenServer.start_link(__MODULE__, [], Keyword.put_new(opts, :name, __MODULE__))
   end
 
-  @spec insert(Memory.t()) :: :ok
+  @spec insert(Memory.t()) :: :ok | {:error, term()}
   def insert(memory) do
-    GenServer.call(__MODULE__, {:insert, memory})
+    case repo() do
+      nil -> GenServer.call(__MODULE__, {:insert, memory})
+      repo -> Animus.Memories.Postgres.insert(repo, memory)
+    end
   end
 
   @spec list_by_trace(term()) :: [Memory.t()]
   def list_by_trace(trace_id) do
-    GenServer.call(__MODULE__, {:list_by_trace, trace_id})
+    case repo() do
+      nil -> GenServer.call(__MODULE__, {:list_by_trace, trace_id})
+      repo -> Animus.Memories.Postgres.list_by_trace(repo, trace_id)
+    end
   end
 
   @spec list_by_type(term()) :: [Memory.t()]
   def list_by_type(memory_type) do
-    GenServer.call(__MODULE__, {:list_by_type, memory_type})
+    case repo() do
+      nil -> GenServer.call(__MODULE__, {:list_by_type, memory_type})
+      repo -> Animus.Memories.Postgres.list_by_type(repo, memory_type)
+    end
   end
 
   @spec list_between(DateTime.t(), DateTime.t()) :: [Memory.t()] | {:error, :invalid_date_range}
   def list_between(start_at, end_at) do
-    GenServer.call(__MODULE__, {:list_between, start_at, end_at})
+    case repo() do
+      nil -> GenServer.call(__MODULE__, {:list_between, start_at, end_at})
+      repo -> Animus.Memories.Postgres.list_between(repo, start_at, end_at)
+    end
   end
 
   @spec clear() :: :ok
   def clear do
-    GenServer.call(__MODULE__, :clear)
+    case repo() do
+      nil -> GenServer.call(__MODULE__, :clear)
+      repo -> Animus.Memories.Postgres.clear(repo)
+    end
   end
 
   @spec prune_older_than(DateTime.t()) :: non_neg_integer()
   def prune_older_than(cutoff) do
-    GenServer.call(__MODULE__, {:prune_older_than, cutoff})
+    case repo() do
+      nil -> GenServer.call(__MODULE__, {:prune_older_than, cutoff})
+      repo -> Animus.Memories.Postgres.prune_older_than(repo, cutoff)
+    end
   end
 
   @impl true
@@ -80,5 +98,9 @@ defmodule Animus.Memories do
   defp between?(memory, start_at, end_at) do
     DateTime.compare(memory.timestamp, start_at) in [:eq, :gt] and
       DateTime.compare(memory.timestamp, end_at) == :lt
+  end
+
+  defp repo do
+    Application.get_env(:animus, :repo)
   end
 end

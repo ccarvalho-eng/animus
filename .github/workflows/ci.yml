@@ -71,3 +71,57 @@ jobs:
 
       - name: Run smoke tests
         run: mix smoke
+
+  postgres-memory-example:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    defaults:
+      run:
+        working-directory: examples/postgres_memory
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.19.5"
+          otp-version: "28.4.1"
+
+      - name: Restore dependencies cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            examples/postgres_memory/deps
+            examples/postgres_memory/_build
+          key: ${{ runner.os }}-postgres-memory-mix-elixir-1.19.5-otp-28.4.1-${{ hashFiles('examples/postgres_memory/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-postgres-memory-mix-elixir-1.19.5-otp-28.4.1-
+
+      - name: Install dependencies
+        run: mix deps.get
+
+      - name: Wait for Postgres
+        run: until pg_isready -h localhost -p 5432 -U postgres; do sleep 1; done
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Run smoke tests
+        run: mix smoke

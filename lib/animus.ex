@@ -246,13 +246,17 @@ defmodule Animus do
   end
 
   defp insert_memory({:ok, memory}, opts) do
-    Memories.insert(memory)
+    case Memories.insert(memory) do
+      :ok ->
+        if Keyword.get(opts, :advance_context?, true) do
+          Context.advance(memory)
+        end
 
-    if Keyword.get(opts, :advance_context?, true) do
-      Context.advance(memory)
+        {:ok, memory}
+
+      {:error, reason} ->
+        {:error, {:memory_sink_failed, reason}}
     end
-
-    {:ok, memory}
   end
 
   defp insert_memory({:error, reason}, _opts), do: {:error, reason}

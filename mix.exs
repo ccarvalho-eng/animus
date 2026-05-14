@@ -21,7 +21,7 @@ defmodule Animus.MixProject do
   # Run "mix help compile.app" to learn about applications.
   def application do
     [
-      extra_applications: [:logger],
+      extra_applications: [:logger, :ecto_sql],
       mod: {Animus.Application, []}
     ]
   end
@@ -29,6 +29,8 @@ defmodule Animus.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
+      {:ecto_sql, "~> 3.13"},
+      {:postgrex, "~> 0.22.2"},
       {:telemetry, "~> 1.3"}
     ]
   end
@@ -38,6 +40,10 @@ defmodule Animus.MixProject do
       "examples.smoke": [
         "cmd --cd examples/payment_incident mix format --check-formatted",
         "cmd --cd examples/payment_incident mix smoke"
+      ],
+      "examples.postgres": [
+        "cmd --cd examples/postgres_memory mix format --check-formatted",
+        "cmd --cd examples/postgres_memory mix smoke"
       ],
       precommit: [
         "format --check-formatted",

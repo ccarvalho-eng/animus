@@ -154,10 +154,14 @@ Retention defaults to 30 days and is configurable:
 
 ```elixir
 config :animus,
+  repo: MyApp.Repo,
   enabled: true,
   retention_days: 30,
   retention_interval_ms: :timer.hours(1)
 ```
+
+Animus uses the host application repo. It does not start or own a database
+connection pool.
 
 Use `enabled: false` if you want instrumentation installed but capture paused
 until an investigation starts.
