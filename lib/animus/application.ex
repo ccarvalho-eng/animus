@@ -13,6 +13,10 @@ defmodule Animus.Application do
     ]
 
     opts = [strategy: :one_for_one, name: Animus.Supervisor]
-    Supervisor.start_link(children, opts)
+
+    with {:ok, supervisor} <- Supervisor.start_link(children, opts),
+         :ok <- Animus.Adapters.attach_configured() do
+      {:ok, supervisor}
+    end
   end
 end

@@ -34,6 +34,31 @@ External and telemetry memories:
 Animus records meaningful transitions. It does not globally trace every BEAM
 message or every process by default.
 
+## Automatic Adapters
+
+Animus can attach to common telemetry events your application already emits:
+
+```elixir
+config :animus,
+  repo: MyApp.Repo,
+  adapters: [:phoenix, :ecto, :oban]
+```
+
+You can also attach them at runtime:
+
+```elixir
+Animus.attach_adapters([:phoenix, :ecto, :oban])
+```
+
+Built-in adapters currently normalize:
+
+- Phoenix endpoint and router dispatch events into HTTP request memories
+- Ecto repo query telemetry into `:db_query`
+- Oban job lifecycle events into job memories
+
+Manual `Animus.record/3` calls are still useful for domain bookmarks, but they
+are not required for Animus to start collecting runtime and framework signals.
+
 ## Causal Context
 
 Memories are connected through:

@@ -26,6 +26,12 @@ Animus.record(:payment_started, %{amount: 42})
 Animus.record(:stripe_timeout, %{service: "stripe"}, severity: :error)
 ```
 
+Animus also records memories automatically from supported telemetry adapters:
+
+```elixir
+Animus.attach_adapters([:phoenix, :ecto, :oban])
+```
+
 Memories carry:
 
 - `trace_id`

@@ -17,9 +17,14 @@ defmodule PaymentIncident.PaymentWorker do
           {:ok, _memory} = Animus.record(:payment_worker_started, payment)
 
           :telemetry.execute(
-            [:payment_incident, :stripe, :timeout],
+            [:oban, :job, :exception],
             %{duration: 3_000},
-            %{service: "stripe", operation: "charge"}
+            %{
+              trace_id: "payment-incident",
+              worker: __MODULE__,
+              attempt: 3,
+              reason: :stripe_timeout
+            }
           )
 
           {:ok, _memory} =

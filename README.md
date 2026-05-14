@@ -2,6 +2,11 @@
 
 Operational memory for Elixir and OTP systems.
 
+[![CI](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml/badge.svg)](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Elixir](https://img.shields.io/badge/elixir-1.17%2B-4B275F.svg)](mix.exs)
+[![OTP](https://img.shields.io/badge/otp-27%2B-6B4FBB.svg)](mix.exs)
+
 Animus reconstructs what distributed systems experienced. It combines runtime
 memories, telemetry, trace context, and process lifecycle signals into causal
 timelines that help engineers understand what happened, why it happened, and
@@ -26,10 +31,16 @@ remain after the trace is over.
 
 ## Example: Payment Failure
 
+Install automatic adapters for the signals your app already emits:
+
+```elixir
+config :animus,
+  repo: MyApp.Repo,
+  adapters: [:phoenix, :ecto, :oban]
+```
+
 ```elixir
 Animus.trace("payment_flow", [trace_id: request_id], fn ->
-  {:ok, _} = Animus.record(:http_request_started, %{method: "POST", path: "/payments"})
-
   context = Animus.current_context()
   {:ok, worker} = PaymentWorker.start(animus_context: context, payment: payment)
   {:ok, _watch_ref} = Animus.watch(worker)
@@ -100,13 +111,17 @@ Animus.trace("checkout", fn ->
 end)
 ```
 
-Attach telemetry:
+Attach automatic telemetry adapters:
 
 ```elixir
-Animus.attach_telemetry(
-  :animus_http_memories,
-  [[:phoenix, :endpoint, :stop], [:oban, :job, :exception]]
-)
+Animus.attach_adapters([:phoenix, :ecto, :oban])
+Animus.detach_adapters([:phoenix, :ecto, :oban])
+```
+
+Attach custom telemetry when you need application-specific events:
+
+```elixir
+Animus.attach_telemetry(:payments, [[:my_app, :stripe, :timeout]])
 ```
 
 Watch process lifecycle transitions:

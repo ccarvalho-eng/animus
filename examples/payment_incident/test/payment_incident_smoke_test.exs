@@ -14,7 +14,7 @@ defmodule PaymentIncidentSmokeTest do
     assert :mailbox_watch_started in memory_types
     assert :mailbox_warning in memory_types
     assert :payment_worker_started in memory_types
-    assert :telemetry_memory in memory_types
+    assert :oban_job_failed in memory_types
     assert :stripe_timeout in memory_types
     assert :request_failed in memory_types
     assert :trace_finished in memory_types

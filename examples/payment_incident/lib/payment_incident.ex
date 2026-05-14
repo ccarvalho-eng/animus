@@ -8,18 +8,16 @@ defmodule PaymentIncident do
     Animus.Memories.clear()
     Animus.enable()
 
-    handler_id = {__MODULE__, :telemetry}
-    Animus.detach_telemetry(handler_id)
-
-    :ok =
-      Animus.attach_telemetry(handler_id, [[:payment_incident, :stripe, :timeout]],
-        trace_id: "payment-incident"
-      )
+    :ok = Animus.detach_adapters([:phoenix, :oban])
+    :ok = Animus.attach_adapters([:phoenix, :oban])
 
     {:ok, result} =
       Animus.trace("payment_flow", [trace_id: "payment-incident"], fn ->
-        {:ok, _memory} =
-          Animus.record(:http_request_started, %{method: "POST", path: "/payments"})
+        :telemetry.execute(
+          [:phoenix, :endpoint, :start],
+          %{system_time: System.system_time()},
+          %{trace_id: "payment-incident", method: "POST", request_path: "/payments"}
+        )
 
         {:ok, worker} =
           PaymentIncident.PaymentWorker.start(
@@ -43,7 +41,7 @@ defmodule PaymentIncident do
         :failed
       end)
 
-    Animus.detach_telemetry(handler_id)
+    Animus.detach_adapters([:phoenix, :oban])
     {:ok, explanation} = Animus.explain("payment-incident")
     {:ok, crash_inspection} = Animus.inspect_crash("payment-incident")
     {:ok, bleeding_effect} = Animus.bleeding_effect("payment-incident")

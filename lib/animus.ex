@@ -3,7 +3,17 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Memory, Memories, Query, Retention, RuntimeConfig, Telemetry, Watcher}
+  alias Animus.{
+    Adapters,
+    Context,
+    Memory,
+    Memories,
+    Query,
+    Retention,
+    RuntimeConfig,
+    Telemetry,
+    Watcher
+  }
 
   @type memory_type :: atom() | String.t()
   @type memory_data :: map()
@@ -250,6 +260,18 @@ defmodule Animus do
   """
   @spec detach_telemetry(term()) :: :ok | {:error, :not_found}
   def detach_telemetry(handler_id), do: Telemetry.detach(handler_id)
+
+  @doc """
+  Attaches built-in telemetry adapters.
+  """
+  @spec attach_adapters([atom()] | keyword()) :: :ok | {:error, {:unknown_adapters, [term()]}}
+  def attach_adapters(adapters), do: Adapters.attach(adapters)
+
+  @doc """
+  Detaches built-in telemetry adapters.
+  """
+  @spec detach_adapters([atom()] | keyword()) :: :ok | {:error, {:unknown_adapters, [term()]}}
+  def detach_adapters(adapters), do: Adapters.detach(adapters)
 
   @doc """
   Prunes memories outside the configured retention window.
