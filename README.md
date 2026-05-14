@@ -1,5 +1,5 @@
 <div align="center">
-  <img width="300" alt="animus-logo" src="https://github.com/user-attachments/assets/a6f6d9fe-74df-490a-84bd-004b6dc8b65e" />
+  <img width="250" alt="animus-logo" src="https://github.com/user-attachments/assets/a6f6d9fe-74df-490a-84bd-004b6dc8b65e" />
   
   **Operational memory for Elixir and OTP systems.**
   
