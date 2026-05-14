@@ -137,6 +137,7 @@ Animus.timeline(trace_id)
 Animus.causal_tree(trace_id)
 Animus.explain(trace_id)
 Animus.inspect_crash(trace_id)
+Animus.bleeding_effect(trace_id)
 ```
 
 Crash inspection gives a focused failure view:
@@ -152,6 +153,26 @@ Enum.map(inspection.suspected_causes, & &1.memory_type)
 
 inspection.story
 # "Failure point: Process exited. Suspected causes before the failure: Stripe timeout, Request failed."
+```
+
+The bleeding effect is what remains after leaving the Animus: the trace is over,
+but the system carries forward what it learned. It is a deterministic summary of
+stats, patterns, suspected causes, and the same crash story without involving AI.
+
+```text
+The incident has ended.
+The memory has not.
+What the system lived through becomes what the engineer can know.
+```
+
+```elixir
+{:ok, effect} = Animus.bleeding_effect(request_id)
+
+effect.memory_type_counts["mailbox_warning"]
+# 1
+
+Enum.map(effect.patterns, & &1.type)
+# [:mailbox_pressure_before_crash, :external_timeout_before_crash, :process_crash]
 ```
 
 Time-travel by incident window:

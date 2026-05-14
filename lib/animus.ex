@@ -119,6 +119,12 @@ defmodule Animus do
   def inspect_crash(trace_id), do: Query.inspect_crash(trace_id, memories(trace_id))
 
   @doc """
+  Returns deterministic stats and detected patterns for a trace.
+  """
+  @spec bleeding_effect(term()) :: {:ok, Query.bleeding_effect()} | {:error, :trace_not_found}
+  def bleeding_effect(trace_id), do: Query.bleeding_effect(trace_id, memories(trace_id))
+
+  @doc """
   Returns memories of a specific type ordered by the time they were recorded.
   """
   @spec memories_by_type(memory_type()) :: [Memory.t()]

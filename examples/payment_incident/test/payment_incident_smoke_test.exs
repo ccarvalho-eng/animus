@@ -25,6 +25,9 @@ defmodule PaymentIncidentSmokeTest do
 
     assert report.crash_inspection.crash.memory_type == :process_exited
     assert report.crash_inspection.story =~ "Failure point: Process exited."
+    assert report.bleeding_effect.crash.memory_type == :process_exited
+    assert report.bleeding_effect.memory_type_counts["mailbox_warning"] == 1
+    assert report.bleeding_effect.severity_counts["warning"] >= 1
 
     assert Enum.any?(
              report.crash_inspection.preceding_memories,
@@ -40,6 +43,10 @@ defmodule PaymentIncidentSmokeTest do
              report.crash_inspection.suspected_causes,
              &(&1.memory_type == :stripe_timeout)
            )
+
+    assert :mailbox_pressure_before_crash in Enum.map(report.bleeding_effect.patterns, & &1.type)
+    assert :external_timeout_before_crash in Enum.map(report.bleeding_effect.patterns, & &1.type)
+    assert :process_crash in Enum.map(report.bleeding_effect.patterns, & &1.type)
   end
 
   test "can pause and resume Animus during investigation" do

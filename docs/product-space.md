@@ -96,7 +96,7 @@ Domain bookmarks capture business meaning:
 - user authenticated
 - retry budget exhausted
 
-The first two layers reduce boilerplate. The third layer gives incident reports
+The first two layers reduce boilerplate. The third layer gives incident stories
 the business context that lower-level tooling cannot infer.
 
 ## Naming Language
@@ -108,6 +108,8 @@ Animus should use memory vocabulary consistently and lightly:
 - synchronization: entering a capture context
 - desynchronization: context loss, abnormal exit, or broken causal continuity
 - subject: the process, job, request, or actor being investigated
+- bleeding effect: the patterns and stats an engineer carries out of a memory
+  sequence after the incident has ended
 
 These names should clarify the product. They should not obscure the API or make
 ordinary Elixir code feel theatrical.

@@ -46,6 +46,7 @@ defmodule PaymentIncident do
     Animus.detach_telemetry(handler_id)
     {:ok, explanation} = Animus.explain("payment-incident")
     {:ok, crash_inspection} = Animus.inspect_crash("payment-incident")
+    {:ok, bleeding_effect} = Animus.bleeding_effect("payment-incident")
     {:ok, timeline} = Animus.timeline("payment-incident")
 
     {:ok,
@@ -53,6 +54,7 @@ defmodule PaymentIncident do
        result: result,
        explanation: explanation,
        crash_inspection: crash_inspection,
+       bleeding_effect: bleeding_effect,
        timeline: timeline
      }}
   end

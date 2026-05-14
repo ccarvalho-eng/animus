@@ -27,6 +27,7 @@ defmodule Animus.QueryTest do
     assert {:error, :trace_not_found} = Animus.explain("missing")
     assert {:error, :trace_not_found} = Animus.causal_tree("missing")
     assert {:error, :trace_not_found} = Animus.inspect_crash("missing")
+    assert {:error, :trace_not_found} = Animus.bleeding_effect("missing")
   end
 
   test "builds a causal tree from parent links" do
@@ -176,6 +177,138 @@ defmodule Animus.QueryTest do
 
     assert inspection.story ==
              "Failure point: Trace payment_flow failed: stripe unavailable. Suspected cause before the failure: Stripe timeout."
+  end
+
+  test "builds a programmatic bleeding effect with stats and patterns" do
+    assert :ok =
+             insert_memory(%{
+               id: "bleeding-effect-start",
+               timestamp: ~U[2026-05-14 13:00:00Z],
+               trace_id: "bleeding-effect-trace",
+               memory_type: :payment_started,
+               source: :domain
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "bleeding-effect-mailbox",
+               timestamp: ~U[2026-05-14 13:00:01Z],
+               trace_id: "bleeding-effect-trace",
+               parent_id: "bleeding-effect-start",
+               memory_type: :mailbox_warning,
+               source: :runtime,
+               severity: :warning
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "bleeding-effect-timeout",
+               timestamp: ~U[2026-05-14 13:00:02Z],
+               trace_id: "bleeding-effect-trace",
+               parent_id: "bleeding-effect-mailbox",
+               memory_type: :stripe_timeout,
+               source: :domain,
+               severity: :error
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "bleeding-effect-retry",
+               timestamp: ~U[2026-05-14 13:00:03Z],
+               trace_id: "bleeding-effect-trace",
+               parent_id: "bleeding-effect-timeout",
+               memory_type: :retry_budget_exhausted,
+               source: :domain,
+               severity: :warning
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "bleeding-effect-crash",
+               timestamp: ~U[2026-05-14 13:00:04Z],
+               trace_id: "bleeding-effect-trace",
+               parent_id: "bleeding-effect-retry",
+               memory_type: :process_exited,
+               source: :runtime,
+               severity: :error
+             })
+
+    assert {:ok, bleeding_effect} = Animus.bleeding_effect("bleeding-effect-trace")
+
+    assert bleeding_effect.trace_id == "bleeding-effect-trace"
+    assert bleeding_effect.memory_count == 5
+    assert bleeding_effect.started_at == ~U[2026-05-14 13:00:00Z]
+    assert bleeding_effect.ended_at == ~U[2026-05-14 13:00:04Z]
+    assert bleeding_effect.duration_ms == 4_000
+
+    assert bleeding_effect.severity_counts == %{"error" => 2, "none" => 1, "warning" => 2}
+    assert bleeding_effect.source_counts == %{"domain" => 3, "runtime" => 2}
+
+    assert bleeding_effect.memory_type_counts == %{
+             "mailbox_warning" => 1,
+             "payment_started" => 1,
+             "process_exited" => 1,
+             "retry_budget_exhausted" => 1,
+             "stripe_timeout" => 1
+           }
+
+    assert bleeding_effect.crash.memory_type == :process_exited
+    assert bleeding_effect.story =~ "Failure point: Process exited."
+
+    assert Enum.map(bleeding_effect.suspected_causes, & &1.memory_type) == [
+             :mailbox_warning,
+             :stripe_timeout,
+             :retry_budget_exhausted
+           ]
+
+    assert Enum.map(bleeding_effect.patterns, & &1.type) == [
+             :mailbox_pressure_before_crash,
+             :external_timeout_before_crash,
+             :retry_exhaustion,
+             :process_crash
+           ]
+  end
+
+  test "builds a bleeding effect for traces without a crash" do
+    assert {:ok, memory} =
+             Animus.record(:payment_started, %{}, trace_id: "bleeding-effect-healthy-trace")
+
+    assert {:ok, bleeding_effect} = Animus.bleeding_effect("bleeding-effect-healthy-trace")
+
+    assert bleeding_effect.trace_id == "bleeding-effect-healthy-trace"
+    assert bleeding_effect.memory_count == 1
+    assert bleeding_effect.crash == nil
+    assert bleeding_effect.story == "No crash memory was recorded for this trace."
+    assert bleeding_effect.patterns == []
+    assert bleeding_effect.started_at == memory.timestamp
+    assert bleeding_effect.ended_at == memory.timestamp
+    assert bleeding_effect.duration_ms == 0
+  end
+
+  test "detects missing context after a trace has started" do
+    assert :ok =
+             insert_memory(%{
+               id: "context-start",
+               timestamp: ~U[2026-05-14 13:00:00Z],
+               trace_id: "context-trace",
+               memory_type: :trace_started,
+               source: :domain,
+               data: %{name: "payment_flow"}
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "context-loss",
+               timestamp: ~U[2026-05-14 13:00:01Z],
+               trace_id: "context-trace",
+               memory_type: :worker_event,
+               source: :domain
+             })
+
+    assert {:ok, bleeding_effect} = Animus.bleeding_effect("context-trace")
+
+    assert [%{type: :missing_context, evidence: [%{id: "context-loss"}]}] =
+             bleeding_effect.patterns
   end
 
   defp insert_memory(attrs) do

@@ -129,6 +129,23 @@ The crash inspector should produce both structured data and a deterministic
 human story. AI can later summarize or compare incidents, but V1 reconstruction
 must be explainable and repeatable without a model.
 
+The programmatic summary uses the Animus term bleeding effect. In Assassin's
+Creed, the bleeding effect is what follows someone out of the Animus: learned
+skill, inherited pattern, memory made usable.
+
+```elixir
+Animus.bleeding_effect(trace_id)
+```
+
+It returns stats, suspected causes, detected patterns, the crash memory, and a
+deterministic story for downstream tools or later AI-assisted narration.
+
+```text
+The trace ends.
+The pattern remains.
+The system remembers enough to teach the next investigation.
+```
+
 ## Storage
 
 V1 uses the host application's Postgres repo. Animus does not start or own an

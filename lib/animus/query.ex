@@ -17,6 +17,39 @@ defmodule Animus.Query do
     defstruct [:trace_id, :crash, :preceding_memories, :suspected_causes, :narrative, :story]
   end
 
+  defmodule BleedingEffect do
+    @moduledoc false
+
+    @enforce_keys [
+      :trace_id,
+      :memory_count,
+      :started_at,
+      :ended_at,
+      :duration_ms,
+      :severity_counts,
+      :source_counts,
+      :memory_type_counts,
+      :suspected_causes,
+      :crash,
+      :story,
+      :patterns
+    ]
+    defstruct [
+      :trace_id,
+      :memory_count,
+      :started_at,
+      :ended_at,
+      :duration_ms,
+      :severity_counts,
+      :source_counts,
+      :memory_type_counts,
+      :suspected_causes,
+      :crash,
+      :story,
+      :patterns
+    ]
+  end
+
   @type causal_node :: %{memory: Memory.t(), children: [causal_node()]}
   @type explanation :: %Explanation{
           trace_id: term(),
@@ -31,6 +64,21 @@ defmodule Animus.Query do
           suspected_causes: [Memory.t()],
           narrative: [String.t()],
           story: String.t()
+        }
+  @type pattern :: %{type: atom(), evidence: [Memory.t()]}
+  @type bleeding_effect :: %BleedingEffect{
+          trace_id: term(),
+          memory_count: non_neg_integer(),
+          started_at: DateTime.t(),
+          ended_at: DateTime.t(),
+          duration_ms: non_neg_integer(),
+          severity_counts: %{String.t() => non_neg_integer()},
+          source_counts: %{String.t() => non_neg_integer()},
+          memory_type_counts: %{String.t() => non_neg_integer()},
+          suspected_causes: [Memory.t()],
+          crash: Memory.t() | nil,
+          story: String.t(),
+          patterns: [pattern()]
         }
 
   @spec timeline([Memory.t()]) :: {:ok, [Memory.t()]} | {:error, :trace_not_found}
@@ -93,6 +141,33 @@ defmodule Animus.Query do
     end
   end
 
+  @spec bleeding_effect(term(), [Memory.t()]) ::
+          {:ok, bleeding_effect()} | {:error, :trace_not_found}
+  def bleeding_effect(_trace_id, []), do: {:error, :trace_not_found}
+
+  def bleeding_effect(trace_id, memories) do
+    crash_inspection = inspect_crash(trace_id, memories)
+    suspected_causes = bleeding_effect_suspected_causes(memories, crash_inspection)
+    crash = bleeding_effect_crash(crash_inspection)
+
+    bleeding_effect = %BleedingEffect{
+      trace_id: trace_id,
+      memory_count: length(memories),
+      started_at: started_at(memories),
+      ended_at: ended_at(memories),
+      duration_ms: duration_ms(memories),
+      severity_counts: count_by(memories, &normalize_count_key(&1.severity, "none")),
+      source_counts: count_by(memories, &normalize_count_key(&1.source, "unknown")),
+      memory_type_counts: count_by(memories, &normalize_count_key(&1.memory_type, "unknown")),
+      suspected_causes: suspected_causes,
+      crash: crash,
+      story: bleeding_effect_story(crash_inspection),
+      patterns: detect_patterns(memories, crash)
+    }
+
+    {:ok, bleeding_effect}
+  end
+
   defp build_node(memory, by_parent) do
     children =
       by_parent
@@ -140,6 +215,102 @@ defmodule Animus.Query do
   end
 
   defp trace_boundary?(%Memory{}), do: false
+
+  defp bleeding_effect_suspected_causes(_memories, {:ok, crash_inspection}) do
+    crash_inspection.suspected_causes
+  end
+
+  defp bleeding_effect_suspected_causes(memories, {:error, _reason}) do
+    Enum.filter(memories, &suspected_cause?/1)
+  end
+
+  defp bleeding_effect_crash({:ok, crash_inspection}), do: crash_inspection.crash
+  defp bleeding_effect_crash({:error, _reason}), do: nil
+
+  defp bleeding_effect_story({:ok, crash_inspection}), do: crash_inspection.story
+
+  defp bleeding_effect_story({:error, :crash_not_found}),
+    do: "No crash memory was recorded for this trace."
+
+  defp started_at([first | _memories]), do: first.timestamp
+
+  defp ended_at(memories) do
+    memories
+    |> List.last()
+    |> then(& &1.timestamp)
+  end
+
+  defp duration_ms(memories) do
+    DateTime.diff(ended_at(memories), started_at(memories), :millisecond)
+  end
+
+  defp count_by(memories, fun) do
+    Enum.reduce(memories, %{}, fn memory, counts ->
+      Map.update(counts, fun.(memory), 1, &(&1 + 1))
+    end)
+  end
+
+  defp normalize_count_key(nil, default), do: default
+  defp normalize_count_key(value, _default), do: to_string(value)
+
+  defp detect_patterns(memories, crash) do
+    [
+      pattern(
+        :mailbox_pressure_before_crash,
+        before_crash(memories, crash, &memory_type?(&1, "mailbox_warning"))
+      ),
+      pattern(:external_timeout_before_crash, before_crash(memories, crash, &timeout_memory?/1)),
+      pattern(:retry_exhaustion, Enum.filter(memories, &retry_exhaustion?/1)),
+      pattern(:process_crash, Enum.filter(memories, &process_crash?/1)),
+      pattern(:telemetry_error, Enum.filter(memories, &telemetry_error?/1)),
+      pattern(:missing_context, missing_context_memories(memories))
+    ]
+    |> Enum.reject(&(&1.evidence == []))
+  end
+
+  defp pattern(type, evidence), do: %{type: type, evidence: evidence}
+
+  defp before_crash(_memories, nil, _predicate), do: []
+
+  defp before_crash(memories, crash, predicate) do
+    memories
+    |> Enum.take_while(&(&1.id != crash.id))
+    |> Enum.filter(predicate)
+  end
+
+  defp timeout_memory?(%Memory{memory_type: memory_type}) do
+    memory_type
+    |> to_string()
+    |> String.contains?("timeout")
+  end
+
+  defp retry_exhaustion?(%Memory{memory_type: memory_type}) do
+    memory_type = to_string(memory_type)
+
+    String.contains?(memory_type, "retry") and String.contains?(memory_type, "exhausted")
+  end
+
+  defp process_crash?(memory),
+    do: crash_memory?(memory) and memory_type?(memory, "process_exited")
+
+  defp telemetry_error?(%Memory{source: source, severity: severity}) do
+    to_string(source) == "telemetry" and severity in [:error, "error", :warning, "warning"]
+  end
+
+  defp missing_context_memories([]), do: []
+
+  defp missing_context_memories([_first | memories]) do
+    Enum.filter(memories, &missing_context?/1)
+  end
+
+  defp missing_context?(%Memory{parent_id: nil} = memory) do
+    not trace_boundary?(memory)
+  end
+
+  defp missing_context?(%Memory{}), do: false
+
+  defp memory_type?(%Memory{memory_type: memory_type}, expected),
+    do: to_string(memory_type) == expected
 
   defp crash_story(crash, []),
     do: "Failure point: #{narrative_line(crash)}. No earlier suspected cause was recorded."
