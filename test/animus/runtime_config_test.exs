@@ -59,12 +59,12 @@ defmodule Animus.RuntimeConfigTest do
 
   test "can resume recording after being disabled" do
     assert :ok = Animus.disable()
-    assert {:ok, nil} = Animus.record(:paused_event)
+    assert {:ok, nil} = Animus.record(:paused_memory)
 
     assert :ok = Animus.enable()
-    assert {:ok, memory} = Animus.record(:resumed_event)
+    assert {:ok, memory} = Animus.record(:resumed_memory)
 
-    assert [] = Animus.memories_by_type(:paused_event)
-    assert [^memory] = Animus.memories_by_type(:resumed_event)
+    assert [] = Animus.memories_by_type(:paused_memory)
+    assert [^memory] = Animus.memories_by_type(:resumed_memory)
   end
 end

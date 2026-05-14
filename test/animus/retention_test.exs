@@ -15,41 +15,41 @@ defmodule Animus.RetentionTest do
   end
 
   test "prunes memories older than the default thirty day retention window" do
-    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -31, :day))
-    recent_event = memory("recent-trace", DateTime.add(DateTime.utc_now(), -29, :day))
+    old_memory = memory("old-trace", DateTime.add(DateTime.utc_now(), -31, :day))
+    recent_memory = memory("recent-trace", DateTime.add(DateTime.utc_now(), -29, :day))
 
-    :ok = Animus.Memories.insert(old_event)
-    :ok = Animus.Memories.insert(recent_event)
+    :ok = Animus.Memories.insert(old_memory)
+    :ok = Animus.Memories.insert(recent_memory)
 
     assert {:ok, 1} = Animus.prune_memories()
 
     assert [] = Animus.memories("old-trace")
-    assert [^recent_event] = Animus.memories("recent-trace")
+    assert [^recent_memory] = Animus.memories("recent-trace")
   end
 
   test "uses the configured retention window" do
     Application.put_env(:animus, :retention_days, 7)
 
-    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -8, :day))
-    recent_event = memory("recent-trace", DateTime.add(DateTime.utc_now(), -6, :day))
+    old_memory = memory("old-trace", DateTime.add(DateTime.utc_now(), -8, :day))
+    recent_memory = memory("recent-trace", DateTime.add(DateTime.utc_now(), -6, :day))
 
-    :ok = Animus.Memories.insert(old_event)
-    :ok = Animus.Memories.insert(recent_event)
+    :ok = Animus.Memories.insert(old_memory)
+    :ok = Animus.Memories.insert(recent_memory)
 
     assert {:ok, 1} = Animus.prune_memories()
 
     assert [] = Animus.memories("old-trace")
-    assert [^recent_event] = Animus.memories("recent-trace")
+    assert [^recent_memory] = Animus.memories("recent-trace")
   end
 
   test "can disable retention pruning" do
     Application.put_env(:animus, :retention_days, :infinity)
 
-    old_event = memory("old-trace", DateTime.add(DateTime.utc_now(), -365, :day))
-    :ok = Animus.Memories.insert(old_event)
+    old_memory = memory("old-trace", DateTime.add(DateTime.utc_now(), -365, :day))
+    :ok = Animus.Memories.insert(old_memory)
 
     assert {:ok, 0} = Animus.prune_memories()
-    assert [^old_event] = Animus.memories("old-trace")
+    assert [^old_memory] = Animus.memories("old-trace")
   end
 
   defp memory(trace_id, timestamp) do
@@ -58,7 +58,7 @@ defmodule Animus.RetentionTest do
         id: Animus.Context.generate_id(),
         timestamp: timestamp,
         trace_id: trace_id,
-        memory_type: :test_event,
+        memory_type: :test_memory,
         source: :test
       })
 

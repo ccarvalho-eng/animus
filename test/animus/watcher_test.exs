@@ -23,7 +23,7 @@ defmodule Animus.WatcherTest do
     assert {:ok, watch_ref} = Animus.watch(pid, trace_id: "watch-trace")
     send(pid, :stop)
 
-    assert_event(:process_exited, fn memory ->
+    assert_memory(:process_exited, fn memory ->
       memory.trace_id == "watch-trace" and memory.data.monitor_ref == inspect(watch_ref)
     end)
 
@@ -44,7 +44,7 @@ defmodule Animus.WatcherTest do
     assert {:ok, _watch_ref} = Animus.watch(pid, trace_id: "crash-trace")
     send(pid, :boom)
 
-    assert_event(:process_exited, fn memory ->
+    assert_memory(:process_exited, fn memory ->
       memory.trace_id == "crash-trace" and memory.severity == :error
     end)
   end
@@ -65,15 +65,15 @@ defmodule Animus.WatcherTest do
     assert :ok = Animus.unwatch(watch_ref)
 
     send(pid, :stop)
-    refute_event(:process_exited, "unwatched-trace")
+    refute_memory(:process_exited, "unwatched-trace")
   end
 
-  defp assert_event(memory_type, predicate) do
+  defp assert_memory(memory_type, predicate) do
     deadline = System.monotonic_time(:millisecond) + 1_000
-    assert_event_until(memory_type, predicate, deadline)
+    assert_memory_until(memory_type, predicate, deadline)
   end
 
-  defp assert_event_until(memory_type, predicate, deadline) do
+  defp assert_memory_until(memory_type, predicate, deadline) do
     memory = Enum.find(Animus.memories_by_type(memory_type), predicate)
 
     cond do
@@ -85,11 +85,11 @@ defmodule Animus.WatcherTest do
 
       true ->
         Process.sleep(10)
-        assert_event_until(memory_type, predicate, deadline)
+        assert_memory_until(memory_type, predicate, deadline)
     end
   end
 
-  defp refute_event(memory_type, trace_id) do
+  defp refute_memory(memory_type, trace_id) do
     Process.sleep(50)
 
     refute Enum.any?(Animus.memories_by_type(memory_type), &(&1.trace_id == trace_id))

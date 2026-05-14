@@ -37,19 +37,19 @@ defmodule Animus.QueryTest do
                {payment, timeout}
              end)
 
-    {payment_event, timeout_event} = payment
+    {payment_memory, timeout_memory} = payment
 
-    assert {:ok, [root]} = Animus.causal_tree(payment_event.trace_id)
+    assert {:ok, [root]} = Animus.causal_tree(payment_memory.trace_id)
     assert root.memory.memory_type == :trace_started
 
-    assert [%{memory: ^payment_event, children: [%{memory: ^timeout_event}]}] = root.children
+    assert [%{memory: ^payment_memory, children: [%{memory: ^timeout_memory}]}] = root.children
   end
 
   test "explains a trace with narrative and suspected causes" do
     assert_raise RuntimeError, "stripe unavailable", fn ->
       Animus.trace("payment_flow", fn ->
-        {:ok, _event} = Animus.record(:payment_started)
-        {:ok, _event} = Animus.record(:stripe_timeout, %{service: "stripe"}, severity: :error)
+        {:ok, _memory} = Animus.record(:payment_started)
+        {:ok, _memory} = Animus.record(:stripe_timeout, %{service: "stripe"}, severity: :error)
 
         raise "stripe unavailable"
       end)

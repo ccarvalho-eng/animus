@@ -193,8 +193,8 @@ defmodule Animus do
   """
   @spec attach_telemetry(term(), [:telemetry.event_name()], keyword()) ::
           :ok | {:error, :already_exists}
-  def attach_telemetry(handler_id, event_names, opts \\ []) do
-    Telemetry.attach(handler_id, event_names, opts)
+  def attach_telemetry(handler_id, telemetry_names, opts \\ []) do
+    Telemetry.attach(handler_id, telemetry_names, opts)
   end
 
   @doc """

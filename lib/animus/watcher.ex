@@ -74,7 +74,7 @@ defmodule Animus.Watcher do
     {watch, watches} = Map.pop(watches, watch_ref)
 
     if watch do
-      {:ok, _event} =
+      {:ok, _memory} =
         Animus.record(
           :process_exited,
           %{

@@ -46,7 +46,7 @@ defmodule Animus.TimeTravelTest do
         id: Animus.Context.generate_id(),
         timestamp: timestamp,
         trace_id: trace_id,
-        memory_type: :test_event,
+        memory_type: :test_memory,
         source: :test
       })
 

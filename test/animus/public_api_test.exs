@@ -21,8 +21,8 @@ defmodule Animus.PublicApiTest do
   end
 
   test "standalone records do not leak context into later standalone records" do
-    assert {:ok, first} = Animus.record(:first_event)
-    assert {:ok, second} = Animus.record(:second_event)
+    assert {:ok, first} = Animus.record(:first_memory)
+    assert {:ok, second} = Animus.record(:second_memory)
 
     refute first.trace_id == second.trace_id
     refute second.parent_id == first.id
@@ -53,11 +53,11 @@ defmodule Animus.PublicApiTest do
   test "restores the previous context after a trace exits" do
     assert {:ok, outer} =
              Animus.trace("outer", fn ->
-               {:ok, memory} = Animus.record(:outer_event)
+               {:ok, memory} = Animus.record(:outer_memory)
 
                assert {:ok, :inner_result} =
                         Animus.trace("inner", fn ->
-                          {:ok, inner} = Animus.record(:inner_event)
+                          {:ok, inner} = Animus.record(:inner_memory)
                           refute inner.trace_id == memory.trace_id
                           :inner_result
                         end)
@@ -68,7 +68,7 @@ defmodule Animus.PublicApiTest do
                memory
              end)
 
-    assert [%{memory_type: :trace_started}, %{memory_type: :outer_event}, _, _] =
+    assert [%{memory_type: :trace_started}, %{memory_type: :outer_memory}, _, _] =
              Animus.memories(outer.trace_id)
   end
 

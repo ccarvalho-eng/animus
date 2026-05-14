@@ -26,7 +26,7 @@ defmodule Animus.TelemetryTest do
 
     assert [
              %{
-               memory_type: :telemetry_event,
+               memory_type: :telemetry_memory,
                source: :telemetry,
                trace_id: "telemetry-trace",
                data: %{
