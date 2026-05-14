@@ -129,6 +129,22 @@ Query operational memory:
 Animus.timeline(trace_id)
 Animus.causal_tree(trace_id)
 Animus.explain(trace_id)
+Animus.inspect_crash(trace_id)
+```
+
+Crash inspection gives a focused failure view:
+
+```elixir
+{:ok, inspection} = Animus.inspect_crash(request_id)
+
+inspection.crash.memory_type
+# :process_exited
+
+Enum.map(inspection.suspected_causes, & &1.memory_type)
+# [:stripe_timeout, :request_failed]
+
+inspection.story
+# "Failure point: Process exited. Suspected causes before the failure: Stripe timeout, Request failed."
 ```
 
 Time-travel by incident window:

@@ -113,6 +113,16 @@ Broadway signals.
 Crash correlation should reconstruct recent activity and correlate upstream
 failures, retry amplification, resource pressure, and restart cascades.
 
+The V1 API exposes that as a focused crash inspector:
+
+```elixir
+Animus.inspect_crash(trace_id)
+```
+
+The crash inspector should produce both structured data and a deterministic
+human story. AI can later summarize or compare incidents, but V1 reconstruction
+must be explainable and repeatable without a model.
+
 ## Storage
 
 V1 uses the host application's Postgres repo. Animus does not start or own an

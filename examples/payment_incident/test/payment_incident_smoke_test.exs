@@ -19,6 +19,19 @@ defmodule PaymentIncidentSmokeTest do
 
     assert "Stripe timeout" in report.explanation.narrative
     assert Enum.any?(report.explanation.suspected_causes, &(&1.memory_type == :stripe_timeout))
+
+    assert report.crash_inspection.crash.memory_type == :process_exited
+    assert report.crash_inspection.story =~ "Failure point: Process exited."
+
+    assert Enum.any?(
+             report.crash_inspection.preceding_memories,
+             &(&1.memory_type == :stripe_timeout)
+           )
+
+    assert Enum.any?(
+             report.crash_inspection.suspected_causes,
+             &(&1.memory_type == :stripe_timeout)
+           )
   end
 
   test "can pause and resume Animus during investigation" do

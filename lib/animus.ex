@@ -112,6 +112,13 @@ defmodule Animus do
   def explain(trace_id), do: Query.explain(trace_id, memories(trace_id))
 
   @doc """
+  Inspects the failure point of a trace and the preceding suspected causes.
+  """
+  @spec inspect_crash(term()) ::
+          {:ok, Query.crash_inspection()} | {:error, :trace_not_found | :crash_not_found}
+  def inspect_crash(trace_id), do: Query.inspect_crash(trace_id, memories(trace_id))
+
+  @doc """
   Returns memories of a specific type ordered by the time they were recorded.
   """
   @spec memories_by_type(memory_type()) :: [Memory.t()]
