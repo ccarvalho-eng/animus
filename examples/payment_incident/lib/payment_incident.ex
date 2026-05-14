@@ -18,7 +18,8 @@ defmodule PaymentIncident do
 
     {:ok, result} =
       Animus.trace("payment_flow", [trace_id: "payment-incident"], fn ->
-        {:ok, _memory} = Animus.record(:http_request_started, %{method: "POST", path: "/payments"})
+        {:ok, _memory} =
+          Animus.record(:http_request_started, %{method: "POST", path: "/payments"})
 
         {:ok, worker} =
           PaymentIncident.PaymentWorker.start(
