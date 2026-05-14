@@ -3,6 +3,7 @@ defmodule PostgresMemorySmokeTest do
 
   setup do
     :ok = Ecto.Adapters.SQL.Sandbox.checkout(PostgresMemory.Repo)
+    Ecto.Adapters.SQL.Sandbox.mode(PostgresMemory.Repo, {:shared, self()})
     :ok
   end
 
