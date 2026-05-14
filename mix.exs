@@ -38,10 +38,12 @@ defmodule Animus.MixProject do
   defp aliases do
     [
       "examples.smoke": [
+        "cmd --cd examples/payment_incident mix deps.get",
         "cmd --cd examples/payment_incident mix format --check-formatted",
         "cmd --cd examples/payment_incident mix smoke"
       ],
       "examples.postgres": [
+        "cmd --cd examples/postgres_memory mix deps.get",
         "cmd --cd examples/postgres_memory mix format --check-formatted",
         "cmd --cd examples/postgres_memory mix smoke"
       ],
