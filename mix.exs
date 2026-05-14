@@ -7,7 +7,14 @@ defmodule Animus.MixProject do
       version: "0.1.0",
       elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
+      aliases: aliases(),
       deps: deps()
+    ]
+  end
+
+  def cli do
+    [
+      preferred_envs: [precommit: :test]
     ]
   end
 
@@ -22,8 +29,13 @@ defmodule Animus.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      # {:dep_from_hexpm, "~> 0.3.0"},
-      # {:dep_from_git, git: "https://github.com/elixir-lang/my_dep.git", tag: "0.1.0"}
+      {:telemetry, "~> 1.3"}
+    ]
+  end
+
+  defp aliases do
+    [
+      precommit: ["format --check-formatted", "compile --warnings-as-errors", "test"]
     ]
   end
 end

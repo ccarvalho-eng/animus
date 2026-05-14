@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore, Query, Watcher}
+  alias Animus.{Context, Event, EventStore, Query, Telemetry, Watcher}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -147,6 +147,21 @@ defmodule Animus do
   """
   @spec unwatch(reference()) :: :ok | {:error, :watch_not_found}
   def unwatch(watch_ref), do: Watcher.unwatch(watch_ref)
+
+  @doc """
+  Attaches Animus to telemetry events and records normalized telemetry events.
+  """
+  @spec attach_telemetry(term(), [:telemetry.event_name()], keyword()) ::
+          :ok | {:error, :already_exists}
+  def attach_telemetry(handler_id, event_names, opts \\ []) do
+    Telemetry.attach(handler_id, event_names, opts)
+  end
+
+  @doc """
+  Detaches a telemetry handler installed by `attach_telemetry/3`.
+  """
+  @spec detach_telemetry(term()) :: :ok | {:error, :not_found}
+  def detach_telemetry(handler_id), do: Telemetry.detach(handler_id)
 
   defp event_attrs(event_type, data, opts, context) do
     trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()
