@@ -98,7 +98,7 @@ cheap before considering columnar storage or long-term analytics systems.
 Initial storage shape:
 
 ```sql
-CREATE TABLE events (
+CREATE TABLE animus_events (
   id UUID PRIMARY KEY,
   timestamp TIMESTAMP NOT NULL,
   trace_id TEXT,
@@ -111,9 +111,9 @@ CREATE TABLE events (
   payload JSONB
 );
 
-CREATE INDEX idx_trace_id ON events(trace_id);
-CREATE INDEX idx_timestamp ON events(timestamp);
-CREATE INDEX idx_event_type ON events(event_type);
+CREATE INDEX idx_animus_events_trace_id ON animus_events(trace_id);
+CREATE INDEX idx_animus_events_timestamp ON animus_events(timestamp);
+CREATE INDEX idx_animus_events_event_type ON animus_events(event_type);
 ```
 
 ## Initial API Sketch
