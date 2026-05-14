@@ -84,6 +84,21 @@ Process lifecycle tracking records meaningful transitions only: spawn, exit,
 restart, mailbox pressure, and abnormal behavior. V1 should avoid global process
 tracing.
 
+Runtime capture can be paused without removing instrumentation:
+
+```elixir
+Animus.disable()
+Animus.enable()
+Animus.enabled?()
+```
+
+Applications can start with Animus disabled and enable it during an
+investigation:
+
+```elixir
+config :animus, enabled: false
+```
+
 Telemetry normalization should start with Phoenix, Ecto, Oban, Finch, and
 Broadway signals.
 

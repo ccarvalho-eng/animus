@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore, Query, Retention, Telemetry, Watcher}
+  alias Animus.{Context, Event, EventStore, Query, Retention, RuntimeConfig, Telemetry, Watcher}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -13,6 +13,7 @@ defmodule Animus do
   """
   @spec record(event_type(), event_data(), keyword()) ::
           {:ok, Event.t()}
+          | {:ok, nil}
           | {:error, {:invalid_data, :not_a_map}}
           | Event.error()
   def record(event_type, data \\ %{}, opts \\ [])
@@ -22,12 +23,16 @@ defmodule Animus do
   end
 
   def record(event_type, data, opts) do
-    context = Context.current()
+    if enabled?() do
+      context = Context.current()
 
-    event_type
-    |> event_attrs(data, opts, context)
-    |> Event.new()
-    |> insert_event(advance_context?: context != nil)
+      event_type
+      |> event_attrs(data, opts, context)
+      |> Event.new()
+      |> insert_event(advance_context?: context != nil)
+    else
+      {:ok, nil}
+    end
   end
 
   @doc """
@@ -35,6 +40,14 @@ defmodule Animus do
   """
   @spec trace(String.t(), keyword(), (-> result)) :: {:ok, result} when result: term()
   def trace(name, opts \\ [], fun) when is_function(fun, 0) do
+    unless enabled?() do
+      {:ok, fun.()}
+    else
+      do_trace(name, opts, fun)
+    end
+  end
+
+  defp do_trace(name, opts, fun) do
     trace_id = Keyword.get_lazy(opts, :trace_id, &Context.generate_id/0)
     previous_context = Context.current()
 
@@ -128,18 +141,23 @@ defmodule Animus do
   @doc """
   Watches a process and records meaningful lifecycle transitions.
   """
-  @spec watch(pid() | atom(), keyword()) :: {:ok, reference()} | {:error, :process_not_found}
+  @spec watch(pid() | atom(), keyword()) ::
+          {:ok, reference()} | {:ok, nil} | {:error, :process_not_found}
   def watch(target, opts \\ []) do
-    context = Context.current()
+    if enabled?() do
+      context = Context.current()
 
-    trace_id =
-      Keyword.get(opts, :trace_id) ||
-        context_trace_id(context) ||
-        Context.generate_id()
+      trace_id =
+        Keyword.get(opts, :trace_id) ||
+          context_trace_id(context) ||
+          Context.generate_id()
 
-    parent_id = Keyword.get(opts, :parent_id) || context_parent_id(context)
+      parent_id = Keyword.get(opts, :parent_id) || context_parent_id(context)
 
-    Watcher.watch(target, trace_id: trace_id, parent_id: parent_id)
+      Watcher.watch(target, trace_id: trace_id, parent_id: parent_id)
+    else
+      {:ok, nil}
+    end
   end
 
   @doc """
@@ -168,6 +186,24 @@ defmodule Animus do
   """
   @spec prune_events() :: {:ok, non_neg_integer()}
   def prune_events, do: Retention.prune_now()
+
+  @doc """
+  Returns whether Animus is currently recording runtime memory.
+  """
+  @spec enabled?() :: boolean()
+  def enabled?, do: RuntimeConfig.enabled?()
+
+  @doc """
+  Enables event recording.
+  """
+  @spec enable() :: :ok
+  def enable, do: RuntimeConfig.enable()
+
+  @doc """
+  Pauses event recording without detaching application instrumentation.
+  """
+  @spec disable() :: :ok
+  def disable, do: RuntimeConfig.disable()
 
   defp event_attrs(event_type, data, opts, context) do
     trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()
