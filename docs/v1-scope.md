@@ -99,7 +99,7 @@ Initial storage shape:
 
 ```sql
 CREATE TABLE animus_events (
-  id UUID PRIMARY KEY,
+  id TEXT PRIMARY KEY,
   timestamp TIMESTAMP NOT NULL,
   trace_id TEXT,
   parent_id TEXT,
@@ -115,6 +115,27 @@ CREATE INDEX idx_animus_events_trace_id ON animus_events(trace_id);
 CREATE INDEX idx_animus_events_timestamp ON animus_events(timestamp);
 CREATE INDEX idx_animus_events_event_type ON animus_events(event_type);
 ```
+
+Host applications install the migration through:
+
+```sh
+mix animus.install
+mix ecto.migrate
+```
+
+Retention is part of the storage contract. V1 keeps events for 30 days by
+default and prunes old rows through a supervised worker. Applications can change
+the retention window or disable pruning:
+
+```elixir
+config :animus,
+  retention_days: 30,
+  retention_interval_ms: :timer.hours(1)
+```
+
+Use `retention_days: :infinity` only for short-lived development systems or
+external storage experiments. Production installations should keep a bounded
+retention window until long-term storage is intentionally designed.
 
 ## Initial API Sketch
 

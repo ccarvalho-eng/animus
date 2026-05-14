@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore, Query, Telemetry, Watcher}
+  alias Animus.{Context, Event, EventStore, Query, Retention, Telemetry, Watcher}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -162,6 +162,12 @@ defmodule Animus do
   """
   @spec detach_telemetry(term()) :: :ok | {:error, :not_found}
   def detach_telemetry(handler_id), do: Telemetry.detach(handler_id)
+
+  @doc """
+  Prunes events outside the configured retention window.
+  """
+  @spec prune_events() :: {:ok, non_neg_integer()}
+  def prune_events, do: Retention.prune_now()
 
   defp event_attrs(event_type, data, opts, context) do
     trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()

@@ -7,7 +7,8 @@ defmodule Animus.Application do
   def start(_type, _args) do
     children = [
       Animus.EventStore,
-      Animus.Watcher
+      Animus.Watcher,
+      Animus.Retention
     ]
 
     opts = [strategy: :one_for_one, name: Animus.Supervisor]

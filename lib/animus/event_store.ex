@@ -30,6 +30,11 @@ defmodule Animus.EventStore do
     GenServer.call(__MODULE__, :clear)
   end
 
+  @spec prune_older_than(DateTime.t()) :: non_neg_integer()
+  def prune_older_than(cutoff) do
+    GenServer.call(__MODULE__, {:prune_older_than, cutoff})
+  end
+
   @impl true
   def init(_opts), do: {:ok, []}
 
@@ -48,5 +53,14 @@ defmodule Animus.EventStore do
 
   def handle_call(:clear, _from, _events) do
     {:reply, :ok, []}
+  end
+
+  def handle_call({:prune_older_than, cutoff}, _from, events) do
+    {expired, retained} =
+      Enum.split_with(events, fn event ->
+        DateTime.compare(event.timestamp, cutoff) == :lt
+      end)
+
+    {:reply, length(expired), retained}
   end
 end
