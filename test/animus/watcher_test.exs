@@ -118,6 +118,58 @@ defmodule Animus.WatcherTest do
     send(pid, :release)
   end
 
+  test "keeps lifecycle watcher alive when the memory sink is unavailable" do
+    previous_repo = Application.get_env(:animus, :repo)
+    Application.put_env(:animus, :repo, Animus.WatcherTest.FailingRepo)
+
+    on_exit(fn ->
+      restore_env(:repo, previous_repo)
+    end)
+
+    watcher = Process.whereis(Animus.Watcher)
+
+    pid =
+      spawn(fn ->
+        receive do
+          :stop -> :ok
+        end
+      end)
+
+    assert {:ok, _watch_ref} = Animus.watch(pid, trace_id: "sink-down-watch-trace")
+
+    send(pid, :stop)
+    Process.sleep(50)
+
+    assert Process.alive?(watcher)
+  end
+
+  test "keeps mailbox watcher alive when the memory sink is unavailable" do
+    previous_repo = Application.get_env(:animus, :repo)
+    Application.put_env(:animus, :repo, Animus.WatcherTest.FailingRepo)
+
+    on_exit(fn ->
+      restore_env(:repo, previous_repo)
+    end)
+
+    watcher = Process.whereis(Animus.Watcher)
+    pid = mailbox_process()
+
+    assert {:ok, watch_ref} =
+             Animus.watch_mailbox(pid,
+               trace_id: "sink-down-mailbox-trace",
+               threshold: 1,
+               interval_ms: 10
+             )
+
+    send(pid, :one)
+    Process.sleep(50)
+
+    assert Process.alive?(watcher)
+    assert :ok = Animus.unwatch(watch_ref)
+
+    send(pid, :release)
+  end
+
   defp assert_memory(memory_type, predicate) do
     deadline = System.monotonic_time(:millisecond) + 1_000
     assert_memory_until(memory_type, predicate, deadline)
@@ -151,5 +203,12 @@ defmodule Animus.WatcherTest do
         :release -> :ok
       end
     end)
+  end
+
+  defp restore_env(key, nil), do: Application.delete_env(:animus, key)
+  defp restore_env(key, value), do: Application.put_env(:animus, key, value)
+
+  defmodule FailingRepo do
+    def insert(_changeset, _opts), do: {:error, :down}
   end
 end

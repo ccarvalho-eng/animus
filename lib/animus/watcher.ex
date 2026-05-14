@@ -47,7 +47,7 @@ defmodule Animus.Watcher do
         trace_id = Keyword.fetch!(opts, :trace_id)
         parent_id = Keyword.get(opts, :parent_id)
 
-        {:ok, started} =
+        started =
           Animus.record(
             :process_watch_started,
             %{target: inspect(target), pid: inspect(pid), monitor_ref: inspect(watch_ref)},
@@ -63,7 +63,7 @@ defmodule Animus.Watcher do
           pid: pid,
           monitor_ref: watch_ref,
           trace_id: trace_id,
-          parent_id: started.id
+          parent_id: recorded_parent_id(started, parent_id)
         }
 
         {:reply, {:ok, watch_ref}, Map.put(watches, watch_ref, watch)}
@@ -83,7 +83,7 @@ defmodule Animus.Watcher do
         threshold = Keyword.get(opts, :threshold, @default_mailbox_threshold)
         interval_ms = Keyword.get(opts, :interval_ms, @default_mailbox_interval_ms)
 
-        {:ok, started} =
+        started =
           Animus.record(
             :mailbox_watch_started,
             %{
@@ -104,7 +104,7 @@ defmodule Animus.Watcher do
           pid: pid,
           monitor_ref: monitor_ref,
           trace_id: trace_id,
-          parent_id: started.id,
+          parent_id: recorded_parent_id(started, parent_id),
           threshold: threshold,
           interval_ms: interval_ms,
           warned?: false,
@@ -135,7 +135,7 @@ defmodule Animus.Watcher do
     watches = Map.delete(watches, watch_ref)
 
     if watch && watch.kind == :lifecycle do
-      {:ok, _memory} =
+      _result =
         Animus.record(
           :process_exited,
           %{
@@ -189,7 +189,7 @@ defmodule Animus.Watcher do
          {:message_queue_len, message_queue_len} <- Process.info(watch.pid, :message_queue_len) do
       watch =
         if message_queue_len >= watch.threshold and not watch.warned? do
-          {:ok, _memory} =
+          _result =
             Animus.record(
               :mailbox_warning,
               %{
@@ -237,6 +237,9 @@ defmodule Animus.Watcher do
   defp schedule_mailbox_check(watch_ref, interval_ms) do
     Process.send_after(self(), {:mailbox_check, watch_ref}, interval_ms)
   end
+
+  defp recorded_parent_id({:ok, %{id: id}}, _fallback), do: id
+  defp recorded_parent_id(_result, fallback), do: fallback
 
   defp exit_severity(reason) when reason in [:normal, :shutdown], do: :info
   defp exit_severity({:shutdown, _reason}), do: :info

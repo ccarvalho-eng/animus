@@ -92,9 +92,10 @@ Animus.trace("payment_flow", [trace_id: request_id], fn ->
 end)
 ```
 
-Trace boundary capture is best-effort. If the configured memory sink is
-temporarily unavailable, Animus still runs the wrapped application code and
-preserves the original application exception when one is raised.
+Trace boundary and watcher capture are best-effort. If the configured memory
+sink is temporarily unavailable, Animus still runs the wrapped application code,
+keeps watchers alive, and preserves the original application exception when one
+is raised.
 
 Context can cross process boundaries:
 

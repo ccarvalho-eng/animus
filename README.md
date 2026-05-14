@@ -285,7 +285,7 @@ Animus is designed for incident reconstruction, not unbounded tracing.
 - Keeps a bounded retention window by default.
 - Captures common framework telemetry through explicit adapters.
 - Lets adapters sample, redact sensitive keys, and truncate oversized values.
-- Keeps trace boundary capture best-effort so sink failures do not block app code.
+- Keeps trace and watcher capture best-effort so sink failures do not block app code.
 - Watches only the processes and mailboxes you choose.
 - Does not globally trace BEAM messages.
 - Does not use AI to invent causes.
