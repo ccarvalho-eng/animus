@@ -1,11 +1,13 @@
-# Animus
-
-Operational memory for Elixir and OTP systems.
-
-[![CI](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml/badge.svg)](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Elixir](https://img.shields.io/badge/elixir-1.17%2B-4B275F.svg)](mix.exs)
-[![OTP](https://img.shields.io/badge/otp-27%2B-6B4FBB.svg)](mix.exs)
+<div align="center">
+  <img width="300" alt="animus-logo" src="https://github.com/user-attachments/assets/a6f6d9fe-74df-490a-84bd-004b6dc8b65e" />
+  
+  **Operational memory for Elixir and OTP systems.**
+  
+  [![CI](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml/badge.svg)](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml)
+  [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+  [![Elixir](https://img.shields.io/badge/elixir-1.17%2B-4B275F.svg)](mix.exs)
+  [![OTP](https://img.shields.io/badge/otp-27%2B-6B4FBB.svg)](mix.exs)
+</div>
 
 Animus reconstructs what distributed systems experienced. It combines runtime
 memories, telemetry, trace context, and process lifecycle signals into causal
