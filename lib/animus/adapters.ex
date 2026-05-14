@@ -2,7 +2,18 @@ defmodule Animus.Adapters do
   @moduledoc false
 
   @known_adapters [:phoenix, :ecto, :oban]
-  @default_opts [sample_rate: 1.0, redact_keys: [], max_value_size: 512]
+  @default_redact_keys [
+    :authorization,
+    :password,
+    :token,
+    :access_token,
+    :refresh_token,
+    :secret,
+    :api_key,
+    :cookie,
+    :"set-cookie"
+  ]
+  @default_opts [sample_rate: 1.0, redact_keys: @default_redact_keys, max_value_size: 512]
   @known_opts Keyword.keys(@default_opts)
 
   @spec attach([atom()] | keyword()) ::
@@ -96,7 +107,7 @@ defmodule Animus.Adapters do
       with :ok <- validate_sample_rate(opts[:sample_rate]),
            :ok <- validate_redact_keys(opts[:redact_keys]),
            :ok <- validate_max_value_size(opts[:max_value_size]) do
-        {:ok, opts}
+        {:ok, Keyword.update!(opts, :redact_keys, &Enum.uniq(@default_redact_keys ++ &1))}
       end
     else
       false -> {:error, {:invalid_option, :opts}}
@@ -273,18 +284,48 @@ defmodule Animus.Adapters do
     if redacted_key?(key, opts[:redact_keys]) do
       "[REDACTED]"
     else
-      value
-      |> normalize_value()
-      |> bound_value(opts[:max_value_size])
+      normalize_value(value, opts)
     end
   end
 
-  defp normalize_value(value) when is_binary(value), do: value
-  defp normalize_value(value) when is_number(value), do: value
-  defp normalize_value(value) when is_boolean(value), do: value
-  defp normalize_value(nil), do: nil
-  defp normalize_value(value) when is_atom(value), do: inspect(value)
-  defp normalize_value(value), do: inspect(value)
+  defp normalize_value(value, opts) when is_binary(value),
+    do: bound_value(value, opts[:max_value_size])
+
+  defp normalize_value(value, _opts) when is_number(value), do: value
+  defp normalize_value(value, _opts) when is_boolean(value), do: value
+  defp normalize_value(nil, _opts), do: nil
+
+  defp normalize_value(value, opts) when is_atom(value) do
+    value
+    |> inspect()
+    |> bound_value(opts[:max_value_size])
+  end
+
+  defp normalize_value(value, opts) when is_map(value) do
+    if is_struct(value) do
+      value
+      |> inspect()
+      |> bound_value(opts[:max_value_size])
+    else
+      normalize_map(value, opts)
+    end
+  end
+
+  defp normalize_value(value, opts) when is_list(value) do
+    if Keyword.keyword?(value) do
+      value
+      |> Map.new()
+      |> normalize_map(opts)
+    else
+      Enum.map(value, &normalize_value(&1, opts))
+    end
+  end
+
+  defp normalize_value(value, opts) do
+    value
+    |> inspect()
+    |> bound_value(opts[:max_value_size])
+  end
 
   defp bound_value(value, max_value_size) when is_binary(value) do
     if byte_size(value) > max_value_size do

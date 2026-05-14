@@ -267,7 +267,8 @@ defmodule Animus do
   Supported per-adapter options:
 
     * `:sample_rate` - float between `0.0` and `1.0`, defaults to `1.0`
-    * `:redact_keys` - top-level metadata or measurement keys to redact
+    * `:redact_keys` - metadata or measurement keys to redact, merged with
+      default secret keys and applied through nested maps and lists
     * `:max_value_size` - maximum captured binary value size, defaults to `512`
   """
   @spec attach_adapters([atom()] | keyword()) ::

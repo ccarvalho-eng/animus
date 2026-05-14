@@ -54,11 +54,15 @@ Production capture can be bounded per adapter:
 
 ```elixir
 Animus.attach_adapters(
-  phoenix: [sample_rate: 0.25, redact_keys: [:authorization, :password]],
+  phoenix: [sample_rate: 0.25, redact_keys: [:card_number]],
   ecto: [sample_rate: 0.10, max_value_size: 256],
   oban: [redact_keys: [:args]]
 )
 ```
+
+Adapters redact common secret keys by default, including authorization headers,
+passwords, tokens, cookies, and API keys. Additional `:redact_keys` are merged
+with those defaults and applied through nested maps and lists before storage.
 
 Built-in adapters currently normalize:
 

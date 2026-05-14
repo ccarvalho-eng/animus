@@ -173,6 +173,49 @@ defmodule Animus.TelemetryTest do
            ] = Animus.memories("redacted-trace")
   end
 
+  test "redacts default and nested adapter payload secrets" do
+    assert :ok = Animus.attach_adapters(phoenix: [redact_keys: [:card_number], max_value_size: 8])
+
+    on_exit(fn ->
+      Animus.detach_adapters([:phoenix])
+    end)
+
+    :telemetry.execute(
+      [:phoenix, :endpoint, :start],
+      %{system_time: 1},
+      %{
+        trace_id: "nested-redacted-trace",
+        authorization: "Bearer secret",
+        params: %{
+          password: "secret",
+          card_number: "4111111111111111",
+          note: "longer than eight"
+        },
+        attempts: [
+          %{token: "token-secret", status: :failed}
+        ]
+      }
+    )
+
+    assert [
+             %{
+               data: %{
+                 metadata: %{
+                   authorization: "[REDACTED]",
+                   params: %{
+                     password: "[REDACTED]",
+                     card_number: "[REDACTED]",
+                     note: "[TRUNCATED]"
+                   },
+                   attempts: [
+                     %{token: "[REDACTED]", status: ":failed"}
+                   ]
+                 }
+               }
+             }
+           ] = Animus.memories("nested-redacted-trace")
+  end
+
   test "drops oversized adapter payload values" do
     assert :ok = Animus.attach_adapters(phoenix: [max_value_size: 4])
 
