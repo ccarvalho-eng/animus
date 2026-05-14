@@ -1,6 +1,6 @@
 <div align="center">
-  <img width="250" alt="animus-logo" src="https://github.com/user-attachments/assets/a6f6d9fe-74df-490a-84bd-004b6dc8b65e" />
-  
+  <img width="250" alt="animus-logo" src="https://github.com/user-attachments/assets/add44d9b-08a7-48fe-9017-5c74e2db1250" />
+
   **Operational memory for Elixir and OTP systems.**
   
   [![CI](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml/badge.svg)](https://github.com/ccarvalho-eng/animus/actions/workflows/ci.yml)
