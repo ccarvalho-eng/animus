@@ -1,140 +1,169 @@
-# Product Space
+# Concepts
 
-Animus should live in its own space: causal operational memory for OTP systems.
-If it becomes a logging library, a metrics package, a generic telemetry wrapper,
-or a process-monitoring dashboard, it loses the reason to exist.
+Animus is operational memory for Elixir/OTP systems. It records selected runtime
+facts and connects them into a causal memory sequence that can be queried after
+an incident.
 
-## Unique Bet
+It complements logs, metrics, traces, and dashboards. Those tools show signals.
+Animus focuses on the connective tissue: which process was involved, what trace
+it belonged to, what happened before failure, and which actor or dependency
+propagated the problem.
 
-Animus records enough runtime memory to reconstruct an incident as an actor
-story:
+## Memory
 
-- which process was involved
-- what trace or request it belonged to
-- what memory caused the next memory
-- what changed immediately before failure
-- what supervisor or dependency amplified the failure
-- where context was lost
+A memory is one operational fact:
 
-The product is not the raw capture mechanism. The product is the reconstructed
-memory sequence.
+- a domain event
+- a telemetry event
+- a process exit
+- a mailbox pressure warning
+- a trace boundary
 
-## What Existing Tools Already Do
+Examples:
 
-Animus should not try to replace:
+```elixir
+Animus.record(:payment_started, %{amount: 42})
+Animus.record(:stripe_timeout, %{service: "stripe"}, severity: :error)
+```
 
-- logs for human-written messages
-- metrics for aggregate health
-- tracing for request spans
-- dashboards for operational overview
-- BEAM observer tools for live VM inspection
-- OpenTelemetry for vendor-neutral signal transport
+Memories carry:
 
-Those tools expose signals. Animus should preserve causality between signals in
-the language OTP engineers use during an incident: processes, supervisors,
-mailboxes, restarts, jobs, requests, dependencies, and retries.
+- `trace_id`
+- `parent_id`
+- `causation_id`
+- `pid`
+- `node`
+- `memory_type`
+- `source`
+- `severity`
+- payload data
 
-## What Animus Adds
+## Memory Sequence
 
-Animus should focus on the layer that is usually reconstructed manually after a
-production failure.
+A memory sequence is the ordered operational story for a trace.
 
-1. Causal memory graph
+```elixir
+{:ok, timeline} = Animus.timeline(trace_id)
+```
 
-   Every stored memory should be linkable by trace, parent, causation, process,
-   and time. A memory that cannot help reconstruct cause should be sampled,
-   aggregated, or ignored.
+Example sequence:
 
-2. OTP actor lens
+```text
+HTTP request started
+Payment worker started
+Mailbox warning
+Stripe timeout
+Request failed
+Process exited
+```
 
-   Runtime capture should describe meaningful actor transitions, not raw VM
-   noise. Useful examples include process exits, supervisor restarts, mailbox
-   pressure, job failures, dependency timeouts, and retry amplification.
+This gives engineers a reconstruction path without manually stitching together
+logs, metrics, and spans.
 
-3. Domain bookmarks
+## Causality
 
-   Inline `Animus.record/3` calls are still valuable, but they should behave like
-   forensic bookmarks in a memory sequence. Users should add them at important
-   business transitions, not around every function call.
+Animus connects memories with parent and causation links. A trace can also cross
+process boundaries by capturing and restoring context:
 
-4. Investigation mode
+```elixir
+context = Animus.current_context()
 
-   Animus can be installed with instrumentation ready but capture paused. Teams
-   can synchronize around an issue window, collect targeted memories, then pause
-   capture again.
+Task.start(fn ->
+  Animus.with_context(context, fn ->
+    Animus.record(:worker_started)
+  end)
+end)
+```
 
-5. Incident replay foundation
+Without context, memories become isolated facts. With context, Animus can build
+timelines, causal trees, explanations, crash inspections, and bleeding effects.
 
-   V1 does not replay BEAM execution. It should still store memory sequences in
-   a shape that can later support replay-style investigation: timeline, causal
-   tree, crash inspector, and time-window lookup.
+## Crash Inspection
 
-## Capture Strategy
+Crash inspection focuses on the failure point and the suspicious memories that
+preceded it.
 
-Capture should be layered.
+```elixir
+{:ok, inspection} = Animus.inspect_crash(trace_id)
+```
 
-Telemetry adapters capture outer framework and dependency events:
+It returns:
 
-- Phoenix request boundaries
-- Ecto query failures and latency pressure
-- Oban job starts, failures, retries, and exhaustion
-- Broadway pressure and failed messages
-- Finch or Req external failures
+- the crash memory
+- preceding memories
+- suspected causes
+- a deterministic story
 
-OTP adapters capture actor transitions:
+Example:
 
-- watched process exited
-- watched supervisor restarted a child
-- watched process mailbox crossed a threshold
-- linked task failed
-- named process disappeared
+```text
+Failure point: Process exited.
+Suspected causes before the failure: Mailbox warning, Stripe timeout.
+```
 
-Domain bookmarks capture business meaning:
+## Bleeding Effect
 
-- payment started
-- checkout failed
-- user authenticated
-- retry budget exhausted
+The bleeding effect is what remains after leaving the Animus.
 
-The first two layers reduce boilerplate. The third layer gives incident stories
-the business context that lower-level tooling cannot infer.
+The incident has ended.
+The memory has not.
+What the system lived through becomes what the engineer can know.
 
-## Naming Language
+```elixir
+{:ok, effect} = Animus.bleeding_effect(trace_id)
+```
 
-Animus should use memory vocabulary consistently and lightly:
+It returns deterministic stats and patterns:
 
-- memory: one operational fact
-- memory sequence: ordered incident timeline
-- synchronization: entering a capture context
-- desynchronization: context loss, abnormal exit, or broken causal continuity
-- subject: the process, job, request, or actor being investigated
-- bleeding effect: the patterns and stats an engineer carries out of a memory
-  sequence after the incident has ended
+- memory count
+- duration
+- severity counts
+- source counts
+- memory type counts
+- suspected causes
+- crash memory
+- detected patterns
+- story
 
-These names should clarify the product. They should not obscure the API or make
-ordinary Elixir code feel theatrical.
+Pattern examples:
 
-## V1 Differentiation Test
+- `:mailbox_pressure_before_crash`
+- `:external_timeout_before_crash`
+- `:retry_exhaustion`
+- `:process_crash`
+- `:telemetry_error`
+- `:missing_context`
 
-Before adding a feature, ask:
+## Investigation Mode
 
-> Does this help reconstruct why an OTP incident unfolded the way it did?
+Animus can be installed with instrumentation ready and capture paused:
 
-If the answer is no, it probably belongs in an existing observability tool, not
-Animus.
+```elixir
+config :animus, enabled: false
+```
 
-Examples that pass:
+During an incident:
 
-- correlate an Oban retry storm with DB pool exhaustion
-- show that a Phoenix request failed after a worker crash
-- show that a supervisor restart followed a dependency timeout
-- identify the process whose mailbox pressure preceded a cascade
-- reopen a time window and explain the incident sequence
+```elixir
+Animus.enable()
+```
 
-Examples that fail:
+After the investigation:
 
-- generic charts
-- arbitrary log search
-- raw process lists
-- unbounded message tracing
-- vendor-style APM span collection without OTP causality
+```elixir
+Animus.disable()
+```
+
+## What Animus Is Not
+
+Animus is not:
+
+- a logging platform
+- a metrics dashboard
+- a generic APM clone
+- a replacement for OpenTelemetry
+- a live VM observer
+- a full BEAM message tracer
+
+Animus keeps the forensic memory that helps explain why an OTP incident unfolded
+the way it did.

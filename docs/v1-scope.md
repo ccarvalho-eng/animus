@@ -1,104 +1,92 @@
-# Animus V1 Scope
+# Current Capabilities
 
-## Positioning
+Animus is an operational memory library for Elixir/OTP systems. It helps teams
+reconstruct production incidents from runtime memories, telemetry events, trace
+context, process lifecycle signals, and time-window queries.
 
-Animus sells operational memory and causal reconstruction for OTP systems. It is
-designed for experienced Elixir teams running Phoenix applications, distributed
-systems, background jobs, realtime infrastructure, and websocket-heavy systems.
+It is designed for Phoenix applications, background job systems, realtime
+infrastructure, distributed OTP systems, and teams already using tools such as
+OpenTelemetry, Oban, Broadway, Phoenix PubSub, Finch, Req, or Ecto.
 
-Ideal early adopters already use some combination of OpenTelemetry, Oban,
-Broadway, Phoenix PubSub, and distributed Erlang clusters.
-
-## Architecture
-
-```text
-Application Runtime
-        |
-        v
-Animus SDK
-        |
-        v
-Memory Collector
-        |
-        v
-Memory Pipeline
-        |
-        v
-Postgres Storage
-        |
-        v
-Query Engine
-        |
-        v
-UI / API
-```
-
-The SDK normalizes telemetry, tracks trace context, and records selected process
-transitions. The collector and pipeline buffer, compress, sample, and persist
-meaningful memories. The query layer reconstructs timelines and causal trees.
-
-## Memory Categories
+## What Animus Records
 
 Runtime memories:
 
-- `process_spawned`
 - `process_exited`
 - `mailbox_warning`
-- `scheduler_pressure`
-- `node_down`
-
-OTP memories:
-
-- `supervisor_restart`
-- `task_failed`
-- `pool_exhausted`
-- `genserver_timeout`
+- process watch starts
+- mailbox watch starts
 
 Domain memories:
 
 - `payment_started`
 - `checkout_failed`
 - `user_authenticated`
+- any application-specific memory recorded with `Animus.record/3`
 
-External memories:
+External and telemetry memories:
 
 - `db_query`
 - `external_timeout`
 - `http_request`
-- `redis_failure`
+- dependency-specific telemetry events
 
-## Core Behaviors
+Animus records meaningful transitions. It does not globally trace every BEAM
+message or every process by default.
 
-Timeline reconstruction should answer:
+## Causal Context
 
-- What happened?
-- Why did it happen?
-- What changed beforehand?
-- What chain propagated failure?
-- Which actor destabilized the system?
+Memories are connected through:
 
-Timeline lookup should also support date and date-range queries so engineers can
-reopen an incident window later:
+- `trace_id`
+- `parent_id`
+- `causation_id`
+- process identity
+- timestamps
 
-```elixir
-Animus.memories_on(~D[2026-05-14])
-Animus.memories_between(~U[2026-05-14 13:00:00Z], ~U[2026-05-14 14:00:00Z])
-```
-
-Context propagation links memories through `trace_id`, `parent_id`, and
-`causation_id`. Without consistent context, Animus becomes memory noise.
-
-Process lifecycle tracking records meaningful transitions only: spawn, exit,
-restart, mailbox pressure, and abnormal behavior. V1 should avoid global process
-tracing.
-
-Mailbox pressure capture is targeted per process or registered name:
+This lets Animus reconstruct an incident as a sequence instead of a pile of
+unrelated logs, metrics, and spans.
 
 ```elixir
-Animus.watch_mailbox(worker, threshold: 500, interval_ms: 1_000)
+Animus.trace("payment_flow", [trace_id: request_id], fn ->
+  Animus.record(:payment_started, %{amount: 42})
+end)
 ```
 
-Runtime capture can be paused without removing instrumentation:
+Context can cross process boundaries:
+
+```elixir
+context = Animus.current_context()
+
+Task.start(fn ->
+  Animus.with_context(context, fn ->
+    Animus.record(:worker_started)
+  end)
+end)
+```
+
+## Runtime Capture
+
+Process lifecycle capture:
+
+```elixir
+{:ok, watch_ref} = Animus.watch(worker)
+:ok = Animus.unwatch(watch_ref)
+```
+
+Targeted mailbox pressure capture:
+
+```elixir
+{:ok, watch_ref} =
+  Animus.watch_mailbox(worker, threshold: 500, interval_ms: 1_000)
+```
+
+Animus records mailbox pressure as `:mailbox_warning`. The watch is scoped to the
+process or registered name you choose.
+
+## Investigation Mode
+
+Capture can be paused without removing instrumentation:
 
 ```elixir
 Animus.disable()
@@ -106,39 +94,68 @@ Animus.enable()
 Animus.enabled?()
 ```
 
-Applications can start with Animus disabled and enable it during an
-investigation:
+Host applications can start with capture disabled:
 
 ```elixir
 config :animus, enabled: false
 ```
 
-Telemetry normalization should start with Phoenix, Ecto, Oban, Finch, and
-Broadway signals.
+This is useful when a team wants Animus installed and ready, but only active
+during an investigation window.
 
-Crash correlation should reconstruct recent activity and correlate upstream
-failures, retry amplification, resource pressure, and restart cascades.
+## Querying Memory
 
-The V1 API exposes that as a focused crash inspector:
+Timeline:
+
+```elixir
+Animus.timeline(trace_id)
+```
+
+Causal tree:
+
+```elixir
+Animus.causal_tree(trace_id)
+```
+
+Human-readable explanation:
+
+```elixir
+Animus.explain(trace_id)
+```
+
+Crash inspection:
 
 ```elixir
 Animus.inspect_crash(trace_id)
 ```
 
-The crash inspector should produce both structured data and a deterministic
-human story. AI can later summarize or compare incidents, but V1 reconstruction
-must be explainable and repeatable without a model.
-
-The programmatic summary uses the Animus term bleeding effect. In Assassin's
-Creed, the bleeding effect is what follows someone out of the Animus: learned
-skill, inherited pattern, memory made usable.
+Time travel by date or range:
 
 ```elixir
-Animus.bleeding_effect(trace_id)
+Animus.memories_on(~D[2026-05-14])
+Animus.memories_between(~U[2026-05-14 13:00:00Z], ~U[2026-05-14 14:00:00Z])
 ```
 
-It returns stats, suspected causes, detected patterns, the crash memory, and a
-deterministic story for downstream tools or later AI-assisted narration.
+## Bleeding Effect
+
+The bleeding effect is what remains after leaving the Animus: the trace is over,
+but the system carries forward what it learned.
+
+```elixir
+{:ok, effect} = Animus.bleeding_effect(trace_id)
+```
+
+It returns:
+
+- memory counts
+- duration
+- severity counts
+- source counts
+- memory type counts
+- suspected causes
+- detected patterns
+- crash memory, when one exists
+- deterministic story
 
 ```text
 The trace ends.
@@ -148,48 +165,23 @@ The system remembers enough to teach the next investigation.
 
 ## Storage
 
-V1 uses the host application's Postgres repo. Animus does not start or own an
-Ecto repo; host applications configure the repo they already operate:
+Animus uses the host application's Ecto repo. It does not start or own a
+database connection pool.
 
 ```elixir
 config :animus, repo: MyApp.Repo
 ```
 
-It should remain simple, reliable, and operationally cheap before considering
-columnar storage or long-term analytics systems.
-
-Initial storage shape:
-
-```sql
-CREATE TABLE animus_memories (
-  id TEXT PRIMARY KEY,
-  timestamp TIMESTAMP NOT NULL,
-  trace_id TEXT,
-  parent_id TEXT,
-  causation_id TEXT,
-  pid TEXT,
-  node TEXT,
-  source TEXT,
-  memory_type TEXT,
-  severity TEXT,
-  payload JSONB
-);
-
-CREATE INDEX idx_animus_memories_trace_id ON animus_memories(trace_id);
-CREATE INDEX idx_animus_memories_timestamp ON animus_memories(timestamp);
-CREATE INDEX idx_animus_memories_memory_type ON animus_memories(memory_type);
-```
-
-Host applications install the migration through:
+Install the migration into the host app:
 
 ```sh
 mix animus.install
 mix ecto.migrate
 ```
 
-Retention is part of the storage contract. V1 keeps memories for 30 days by
-default and prunes old rows through a supervised worker. Applications can change
-the retention window or disable pruning:
+Animus stores rows in `animus_memories`.
+
+Retention defaults to 30 days:
 
 ```elixir
 config :animus,
@@ -197,33 +189,18 @@ config :animus,
   retention_interval_ms: :timer.hours(1)
 ```
 
-Use `retention_days: :infinity` only for short-lived development systems or
-external storage experiments. Production installations should keep a bounded
-retention window until long-term storage is intentionally designed.
+Use `retention_days: :infinity` only for development or intentionally bounded
+experiments.
 
-## Initial API Sketch
+## Current Boundary
 
-```elixir
-Animus.record(:payment_started, %{
-  user_id: user.id,
-  amount: amount
-})
+Animus currently focuses on deterministic forensic reconstruction. It does not
+provide:
 
-Animus.trace("payment_flow") do
-  Payments.process(order)
-end
-
-Animus.watch(MyApp.PaymentSupervisor)
-```
-
-## Technical Risks
-
-Memory explosion is the largest V1 risk. Record meaningful transitions only.
-Sampling, aggregation, and adaptive tracing can follow after the first useful
-incident workflow is proven.
-
-Tracing overhead must stay bounded. Prefer telemetry-first instrumentation and
-selective watchers instead of global tracing.
-
-Context loss destroys the core value. Trace propagation, parent linkage, and
-memory continuity are first-class design constraints.
+- AI anomaly detection
+- full BEAM message tracing
+- distributed replay
+- machine learning
+- predictive analysis
+- dashboards
+- non-Elixir runtimes

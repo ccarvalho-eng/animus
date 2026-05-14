@@ -10,8 +10,8 @@ which actor or dependency propagated failure.
 Animus is not another logging platform, metrics dashboard, or generic APM clone.
 It is OTP-native forensic tooling for production incident reconstruction.
 
-See [Product space](docs/product-space.md) for the line Animus should hold
-against existing observability and BEAM inspection tools.
+See [Concepts](docs/product-space.md) for the core ideas behind memories,
+causality, crash inspection, and the bleeding effect.
 
 ## Why It Exists
 
@@ -20,8 +20,9 @@ Phoenix controller, a worker process, an external timeout, retry amplification,
 mailbox pressure, and a supervisor restart. Logs, metrics, and traces show
 pieces. Animus preserves the operational memory that connects them.
 
-The first V1 proof is concrete: a real production incident should be solved
-materially faster with Animus than with disconnected logs, metrics, and traces.
+Use Animus when you need a forensic view of an OTP incident: the timeline, the
+actors involved, the pressure signals before failure, and the patterns that
+remain after the trace is over.
 
 ## Example: Payment Failure
 
@@ -213,21 +214,23 @@ connection pool.
 Use `enabled: false` if you want instrumentation installed but capture paused
 until an investigation starts.
 
-## V1 Scope
+## Current Capabilities
 
-Included:
+Animus currently provides:
 
 - Memory ingestion
 - Telemetry integration
 - Trace context propagation
 - Process lifecycle monitoring
+- Targeted mailbox pressure monitoring
 - Timeline reconstruction
-- Basic causal explanations
+- Causal explanations and crash inspection
+- Bleeding effect summaries for stats and patterns
 - Lightweight API
-- Postgres persistence boundary
+- Host-repo Postgres persistence
 - Configurable retention
 
-Excluded:
+Animus does not currently provide:
 
 - AI anomaly detection
 - Full BEAM message tracing
@@ -237,7 +240,7 @@ Excluded:
 - Fancy dashboards
 - Multi-language support
 
-See [V1 scope](docs/v1-scope.md) for the initial product and technical boundary.
+See [Current capabilities](docs/v1-scope.md) for the library boundary.
 
 ## Development
 
@@ -246,9 +249,7 @@ mix precommit
 mix examples.smoke
 ```
 
-Every feature should add or update an executable example. The examples are part
-of the QA surface, so `mix precommit` runs the payment incident smoke app in
-addition to the library tests.
+The payment incident example is executable and runs as part of `mix precommit`.
 
 ## License
 
