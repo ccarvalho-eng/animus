@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.19.5"
+          otp-version: "28.4.1"
+
+      - name: Restore dependencies cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-elixir-1.19.5-otp-28.4.1-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-elixir-1.19.5-otp-28.4.1-
+
+      - name: Install dependencies
+        run: mix deps.get
+
+      - name: Run precommit
+        run: mix precommit
+
+  payment-incident-example:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: examples/payment_incident
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.19.5"
+          otp-version: "28.4.1"
+
+      - name: Restore dependencies cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            examples/payment_incident/deps
+            examples/payment_incident/_build
+          key: ${{ runner.os }}-payment-incident-mix-elixir-1.19.5-otp-28.4.1-${{ hashFiles('examples/payment_incident/mix.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-payment-incident-mix-elixir-1.19.5-otp-28.4.1-
+
+      - name: Install dependencies
+        run: mix deps.get
+
+      - name: Check formatting
+        run: mix format --check-formatted
+
+      - name: Run smoke tests
+        run: mix smoke
