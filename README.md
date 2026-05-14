@@ -194,3 +194,7 @@ See [V1 scope](docs/v1-scope.md) for the initial product and technical boundary.
 mix precommit
 mix examples.smoke
 ```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
