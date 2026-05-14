@@ -3,7 +3,7 @@ defmodule Animus do
   Operational memory for Elixir and OTP systems.
   """
 
-  alias Animus.{Context, Event, EventStore, Query}
+  alias Animus.{Context, Event, EventStore, Query, Watcher}
 
   @type event_type :: atom() | String.t()
   @type event_data :: map()
@@ -124,6 +124,29 @@ defmodule Animus do
       Context.restore(previous_context)
     end
   end
+
+  @doc """
+  Watches a process and records meaningful lifecycle transitions.
+  """
+  @spec watch(pid() | atom(), keyword()) :: {:ok, reference()} | {:error, :process_not_found}
+  def watch(target, opts \\ []) do
+    context = Context.current()
+
+    trace_id =
+      Keyword.get(opts, :trace_id) ||
+        context_trace_id(context) ||
+        Context.generate_id()
+
+    parent_id = Keyword.get(opts, :parent_id) || context_parent_id(context)
+
+    Watcher.watch(target, trace_id: trace_id, parent_id: parent_id)
+  end
+
+  @doc """
+  Stops watching a process.
+  """
+  @spec unwatch(reference()) :: :ok | {:error, :watch_not_found}
+  def unwatch(watch_ref), do: Watcher.unwatch(watch_ref)
 
   defp event_attrs(event_type, data, opts, context) do
     trace_id = Keyword.get(opts, :trace_id) || context_trace_id(context) || Context.generate_id()
