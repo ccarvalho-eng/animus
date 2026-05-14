@@ -50,6 +50,16 @@ You can also attach them at runtime:
 Animus.attach_adapters([:phoenix, :ecto, :oban])
 ```
 
+Production capture can be bounded per adapter:
+
+```elixir
+Animus.attach_adapters(
+  phoenix: [sample_rate: 0.25, redact_keys: [:authorization, :password]],
+  ecto: [sample_rate: 0.10, max_value_size: 256],
+  oban: [redact_keys: [:args]]
+)
+```
+
 Built-in adapters currently normalize:
 
 - Phoenix endpoint and router dispatch events into HTTP request memories

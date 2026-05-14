@@ -260,6 +260,8 @@ defmodule Animus.Query do
         before_crash(memories, crash, &memory_type?(&1, "mailbox_warning"))
       ),
       pattern(:external_timeout_before_crash, before_crash(memories, crash, &timeout_memory?/1)),
+      pattern(:db_failure_before_crash, before_crash(memories, crash, &db_failure?/1)),
+      pattern(:job_failure_before_crash, before_crash(memories, crash, &job_failure?/1)),
       pattern(:retry_exhaustion, Enum.filter(memories, &retry_exhaustion?/1)),
       pattern(:process_crash, Enum.filter(memories, &process_crash?/1)),
       pattern(:telemetry_error, Enum.filter(memories, &telemetry_error?/1)),
@@ -284,6 +286,18 @@ defmodule Animus.Query do
     |> String.contains?("timeout")
   end
 
+  defp db_failure?(%Memory{memory_type: memory_type, severity: severity}) do
+    to_string(memory_type) == "db_query" and error_or_warning?(severity)
+  end
+
+  defp job_failure?(%Memory{memory_type: memory_type, severity: severity}) do
+    memory_type = to_string(memory_type)
+
+    String.contains?(memory_type, "job") and
+      String.contains?(memory_type, ["failed", "exception"]) and
+      error_or_warning?(severity)
+  end
+
   defp retry_exhaustion?(%Memory{memory_type: memory_type}) do
     memory_type = to_string(memory_type)
 
@@ -294,8 +308,10 @@ defmodule Animus.Query do
     do: crash_memory?(memory) and memory_type?(memory, "process_exited")
 
   defp telemetry_error?(%Memory{source: source, severity: severity}) do
-    to_string(source) == "telemetry" and severity in [:error, "error", :warning, "warning"]
+    to_string(source) == "telemetry" and error_or_warning?(severity)
   end
+
+  defp error_or_warning?(severity), do: severity in [:error, "error", :warning, "warning"]
 
   defp missing_context_memories([]), do: []
 

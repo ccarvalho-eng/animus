@@ -311,6 +311,45 @@ defmodule Animus.QueryTest do
              bleeding_effect.patterns
   end
 
+  test "detects adapter failures before a crash" do
+    assert :ok =
+             insert_memory(%{
+               id: "adapter-db",
+               timestamp: ~U[2026-05-14 13:00:00Z],
+               trace_id: "adapter-trace",
+               memory_type: :db_query,
+               source: :telemetry,
+               severity: :error
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "adapter-job",
+               timestamp: ~U[2026-05-14 13:00:01Z],
+               trace_id: "adapter-trace",
+               parent_id: "adapter-db",
+               memory_type: :oban_job_failed,
+               source: :telemetry,
+               severity: :error
+             })
+
+    assert :ok =
+             insert_memory(%{
+               id: "adapter-crash",
+               timestamp: ~U[2026-05-14 13:00:02Z],
+               trace_id: "adapter-trace",
+               parent_id: "adapter-job",
+               memory_type: :process_exited,
+               source: :runtime,
+               severity: :error
+             })
+
+    assert {:ok, bleeding_effect} = Animus.bleeding_effect("adapter-trace")
+
+    assert :db_failure_before_crash in Enum.map(bleeding_effect.patterns, & &1.type)
+    assert :job_failure_before_crash in Enum.map(bleeding_effect.patterns, & &1.type)
+  end
+
   defp insert_memory(attrs) do
     attrs
     |> Map.put_new(:data, %{})

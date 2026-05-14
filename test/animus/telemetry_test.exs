@@ -50,6 +50,34 @@ defmodule Animus.TelemetryTest do
     assert [%{trace_id: "metadata-trace"}] = Animus.memories("metadata-trace")
   end
 
+  test "keeps custom telemetry handlers alive when capture is disabled", %{handler_id: handler_id} do
+    assert :ok = Animus.attach_telemetry(handler_id, [[:my_app, :custom, :event]])
+
+    Animus.disable()
+
+    on_exit(fn ->
+      Animus.enable()
+    end)
+
+    :telemetry.execute(
+      [:my_app, :custom, :event],
+      %{duration: 12},
+      %{trace_id: "disabled-telemetry-trace"}
+    )
+
+    assert [] = Animus.memories("disabled-telemetry-trace")
+
+    Animus.enable()
+
+    :telemetry.execute(
+      [:my_app, :custom, :event],
+      %{duration: 13},
+      %{trace_id: "enabled-telemetry-trace"}
+    )
+
+    assert [%{trace_id: "enabled-telemetry-trace"}] = Animus.memories("enabled-telemetry-trace")
+  end
+
   test "records semantic memories from phoenix telemetry adapters" do
     assert :ok = Animus.attach_adapters([:phoenix])
 
@@ -73,6 +101,94 @@ defmodule Animus.TelemetryTest do
              %{memory_type: :http_request_started, severity: :info},
              %{memory_type: :http_request_failed, severity: :error}
            ] = Animus.memories("phoenix-trace")
+  end
+
+  test "samples automatic adapter memories" do
+    assert :ok = Animus.attach_adapters(phoenix: [sample_rate: 0.0])
+
+    on_exit(fn ->
+      Animus.detach_adapters([:phoenix])
+    end)
+
+    :telemetry.execute(
+      [:phoenix, :endpoint, :start],
+      %{system_time: 1},
+      %{trace_id: "sampled-trace", method: "POST", request_path: "/payments"}
+    )
+
+    assert [] = Animus.memories("sampled-trace")
+  end
+
+  test "rejects invalid adapter capture options" do
+    assert {:error, {:invalid_option, :sample_rate}} =
+             Animus.attach_adapters(phoenix: [sample_rate: 1.5])
+
+    assert {:error, {:invalid_option, :redact_keys}} =
+             Animus.attach_adapters(phoenix: [redact_keys: :password])
+
+    assert {:error, {:invalid_option, :max_value_size}} =
+             Animus.attach_adapters(phoenix: [max_value_size: 0])
+
+    assert {:error, {:invalid_option, :opts}} =
+             Animus.attach_adapters(phoenix: %{sample_rate: 1.0})
+
+    assert {:error, {:invalid_option, :opts}} =
+             Animus.attach_adapters(phoenix: [:sample_rate])
+
+    assert {:error, {:invalid_option, :opts}} =
+             Animus.attach_adapters(phoenix: [{123, true}])
+
+    assert {:error, {:invalid_option, :unknown}} =
+             Animus.attach_adapters(phoenix: [unknown: true])
+  end
+
+  test "redacts configured metadata keys from adapter memories" do
+    assert :ok = Animus.attach_adapters(phoenix: [redact_keys: [:authorization, :password]])
+
+    on_exit(fn ->
+      Animus.detach_adapters([:phoenix])
+    end)
+
+    :telemetry.execute(
+      [:phoenix, :endpoint, :start],
+      %{system_time: 1},
+      %{
+        trace_id: "redacted-trace",
+        authorization: "Bearer secret",
+        password: "secret",
+        request_path: "/payments"
+      }
+    )
+
+    assert [
+             %{
+               data: %{
+                 metadata: %{
+                   authorization: "[REDACTED]",
+                   password: "[REDACTED]",
+                   request_path: "/payments"
+                 }
+               }
+             }
+           ] = Animus.memories("redacted-trace")
+  end
+
+  test "drops oversized adapter payload values" do
+    assert :ok = Animus.attach_adapters(phoenix: [max_value_size: 4])
+
+    on_exit(fn ->
+      Animus.detach_adapters([:phoenix])
+    end)
+
+    :telemetry.execute(
+      [:phoenix, :endpoint, :start],
+      %{system_time: 1},
+      %{trace_id: "bounded-trace", request_path: "/very-long-path"}
+    )
+
+    assert [
+             %{data: %{metadata: %{request_path: "[TRUNCATED]"}}}
+           ] = Animus.memories("bounded-trace")
   end
 
   test "records semantic memories from oban telemetry adapters" do

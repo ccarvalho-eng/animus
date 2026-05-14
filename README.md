@@ -153,6 +153,16 @@ Animus.attach_adapters([:phoenix, :ecto, :oban])
 Animus.detach_adapters([:phoenix, :ecto, :oban])
 ```
 
+Bound adapter capture during production investigations:
+
+```elixir
+Animus.attach_adapters(
+  phoenix: [sample_rate: 0.25, redact_keys: [:authorization, :password]],
+  ecto: [sample_rate: 0.10, max_value_size: 256],
+  oban: [redact_keys: [:args]]
+)
+```
+
 Attach custom telemetry when you need application-specific events:
 
 ```elixir
@@ -272,6 +282,7 @@ Animus is designed for incident reconstruction, not unbounded tracing.
 - Stores memories in `animus_memories`.
 - Keeps a bounded retention window by default.
 - Captures common framework telemetry through explicit adapters.
+- Lets adapters sample, redact known sensitive keys, and truncate oversized values.
 - Watches only the processes and mailboxes you choose.
 - Does not globally trace BEAM messages.
 - Does not use AI to invent causes.

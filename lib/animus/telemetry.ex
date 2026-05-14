@@ -15,7 +15,7 @@ defmodule Animus.Telemetry do
   def handle_memory(event_name, measurements, metadata, config) do
     trace_id = Keyword.get(config, :trace_id) || Map.get(metadata, :trace_id)
 
-    {:ok, _memory} =
+    _result =
       Animus.record(
         :telemetry_memory,
         %{

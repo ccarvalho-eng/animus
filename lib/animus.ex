@@ -263,8 +263,15 @@ defmodule Animus do
 
   @doc """
   Attaches built-in telemetry adapters.
+
+  Supported per-adapter options:
+
+    * `:sample_rate` - float between `0.0` and `1.0`, defaults to `1.0`
+    * `:redact_keys` - top-level metadata or measurement keys to redact
+    * `:max_value_size` - maximum captured binary value size, defaults to `512`
   """
-  @spec attach_adapters([atom()] | keyword()) :: :ok | {:error, {:unknown_adapters, [term()]}}
+  @spec attach_adapters([atom()] | keyword()) ::
+          :ok | {:error, {:unknown_adapters, [term()]} | {:invalid_option, atom()}}
   def attach_adapters(adapters), do: Adapters.attach(adapters)
 
   @doc """
