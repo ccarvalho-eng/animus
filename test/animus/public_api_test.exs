@@ -87,7 +87,45 @@ defmodule Animus.PublicApiTest do
            ] = Animus.memories(trace_id)
   end
 
+  test "runs traced work when the memory sink is unavailable" do
+    previous_repo = Application.get_env(:animus, :repo)
+    Application.put_env(:animus, :repo, Animus.PublicApiTest.FailingRepo)
+
+    on_exit(fn ->
+      restore_env(:repo, previous_repo)
+    end)
+
+    assert {:ok, :charged} =
+             Animus.trace("payment_flow", [trace_id: "sink-down-trace"], fn ->
+               assert {:error, {:memory_sink_failed, :down}} = Animus.record(:payment_started)
+
+               :charged
+             end)
+  end
+
+  test "preserves user exceptions when the memory sink is unavailable" do
+    previous_repo = Application.get_env(:animus, :repo)
+    Application.put_env(:animus, :repo, Animus.PublicApiTest.FailingRepo)
+
+    on_exit(fn ->
+      restore_env(:repo, previous_repo)
+    end)
+
+    assert_raise RuntimeError, "stripe unavailable", fn ->
+      Animus.trace("payment_flow", [trace_id: "sink-down-failure-trace"], fn ->
+        raise "stripe unavailable"
+      end)
+    end
+  end
+
   test "rejects non-map payloads" do
     assert {:error, {:invalid_data, :not_a_map}} = Animus.record(:payment_started, :invalid)
+  end
+
+  defp restore_env(key, nil), do: Application.delete_env(:animus, key)
+  defp restore_env(key, value), do: Application.put_env(:animus, key, value)
+
+  defmodule FailingRepo do
+    def insert(_changeset, _opts), do: {:error, :down}
   end
 end

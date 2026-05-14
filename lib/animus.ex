@@ -61,41 +61,49 @@ defmodule Animus do
     trace_id = Keyword.get_lazy(opts, :trace_id, &Context.generate_id/0)
     previous_context = Context.current()
 
-    {:ok, started} =
-      :trace_started
-      |> memory_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), nil)
-      |> Memory.new()
-      |> insert_memory(advance_context?: false)
+    started =
+      record_trace_boundary(:trace_started, %{name: name}, opts, trace_id, nil,
+        advance_context?: false
+      )
 
-    Context.put(%{trace_id: trace_id, parent_id: started.id})
+    Context.put(%{trace_id: trace_id, parent_id: trace_parent_id(started)})
 
     try do
       result = fun.()
 
-      {:ok, _finished} =
-        :trace_finished
-        |> memory_attrs(%{name: name}, Keyword.put(opts, :trace_id, trace_id), Context.current())
-        |> Memory.new()
-        |> insert_memory(advance_context?: true)
+      _finished =
+        record_trace_boundary(:trace_finished, %{name: name}, opts, trace_id, Context.current(),
+          advance_context?: true
+        )
 
       {:ok, result}
     rescue
       exception ->
-        {:ok, _failed} =
-          :trace_failed
-          |> memory_attrs(
+        _failed =
+          record_trace_boundary(
+            :trace_failed,
             %{name: name, error: Exception.message(exception)},
-            Keyword.put(opts, :trace_id, trace_id),
-            Context.current()
+            opts,
+            trace_id,
+            Context.current(),
+            advance_context?: true
           )
-          |> Memory.new()
-          |> insert_memory(advance_context?: true)
 
         reraise exception, __STACKTRACE__
     after
       Context.restore(previous_context)
     end
   end
+
+  defp record_trace_boundary(memory_type, data, opts, trace_id, context, insert_opts) do
+    memory_type
+    |> memory_attrs(data, Keyword.put(opts, :trace_id, trace_id), context)
+    |> Memory.new()
+    |> insert_memory(insert_opts)
+  end
+
+  defp trace_parent_id({:ok, %Memory{id: id}}), do: id
+  defp trace_parent_id(_result), do: nil
 
   @doc """
   Returns memories for a trace ordered by the time they were recorded.
